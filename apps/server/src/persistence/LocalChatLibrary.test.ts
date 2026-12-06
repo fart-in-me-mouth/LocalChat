@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as Db from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
+import { isThreadWebSearchAllowed } from "../localchat/mcp/LocalChatToolContext.ts";
 import { runMigrations } from "./Migrations.ts";
 import { ingestSource } from "./LocalChatSources.ts";
 import {
@@ -345,7 +346,50 @@ sourceSuite("Sources and composer modes in the outgoing context", (it) => {
       assert.include(open.text, "PERSONAL-KILN");
       assert.include(open.text, "[S1]");
       assert.include(open.text, "lc_web_search");
+      assert.include(open.text, "Do not search the web when you can already answer");
+      assert.notInclude(open.text, "Call lc_web_search before answering");
+      assert.isTrue(isThreadWebSearchAllowed("open"));
       for (const no of ["SEALED-KILN", "ATTACHED-KILN"]) assert.notInclude(open.text, no);
+
+      // Without @Web search (composer toggle off), web search is explicitly blocked for the turn.
+      const webOff = yield* resolve("open", "general", "codex", "what is 2 + 2?");
+      assert.isFalse(isThreadWebSearchAllowed("open"));
+      assert.include(webOff.text, "Web search is turned off for this chat");
+      assert.notInclude(webOff.text, "lc_web_search");
+
+      // Disabling the global web-search plugin blocks @Web search too.
+      yield* sql`INSERT INTO lc_plugins(id,kind,enabled,status,updated_at) VALUES('web-search','builtin',0,'ready','2026-12-01') ON CONFLICT(id) DO UPDATE SET enabled=0`;
+      const pluginOff = yield* resolve("open", "general", "codex", "@Web search kiln schedule");
+      assert.isFalse(isThreadWebSearchAllowed("open"));
+      assert.include(pluginOff.text, "turned off under Plugins");
+      assert.notInclude(pluginOff.text, "lc_web_search");
+
+      // Scheduled tasks inherit the global web-search plugin toggle.
+      const schedOff = yield* resolvePersonalContext(sql, {
+        thread: "open",
+        project: "general",
+        driver: "codex",
+        text: "Daily briefing",
+        providerThread: "open-codex",
+        message: "sm-sched-off",
+        run: "sr-sched-off",
+        scheduledTask: true,
+      });
+      assert.isFalse(isThreadWebSearchAllowed("open"));
+      assert.include(schedOff.text, "Web search is turned off");
+      yield* sql`UPDATE lc_plugins SET enabled=1 WHERE id='web-search'`;
+      const schedOn = yield* resolvePersonalContext(sql, {
+        thread: "open",
+        project: "general",
+        driver: "codex",
+        text: "Daily briefing",
+        providerThread: "open-codex",
+        message: "sm-sched-on",
+        run: "sr-sched-on",
+        scheduledTask: true,
+      });
+      assert.isTrue(isThreadWebSearchAllowed("open"));
+      assert.include(schedOn.text, "lc_web_search");
       const used = yield* sql<{
         sources: string;
       }>`SELECT sources FROM lc_context WHERE run_id=${"sr" + seq}`;

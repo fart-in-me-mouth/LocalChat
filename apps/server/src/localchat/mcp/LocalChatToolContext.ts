@@ -49,6 +49,34 @@ export const current = McpInvocationContext.McpInvocationContext.pipe(
   Effect.flatMap((scope) => forThread(scope.thread.threadId)),
 );
 
+const threadWebSearchAllowed = new Map<string, boolean>();
+const MAX_TRACKED_THREADS = 2048;
+
+/** Records whether the active turn on `threadId` permits `lc_web_search` and `lc_web_fetch`. */
+export function setThreadWebSearchAllowed(threadId: string, allowed: boolean): void {
+  if (threadWebSearchAllowed.size >= MAX_TRACKED_THREADS && !threadWebSearchAllowed.has(threadId)) {
+    const oldest = threadWebSearchAllowed.keys().next().value;
+    if (oldest !== undefined) threadWebSearchAllowed.delete(oldest);
+  }
+  threadWebSearchAllowed.set(threadId, allowed);
+}
+
+export function isThreadWebSearchAllowed(threadId: string): boolean {
+  return threadWebSearchAllowed.get(threadId) !== false;
+}
+
+/** Rejects web tool calls when the user left Web search turned off for the calling chat. */
+export const requireThreadWebSearch = (context: LocalChatToolContext) =>
+  isThreadWebSearchAllowed(context.threadId)
+    ? Effect.void
+    : Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "Web search is turned off for this chat. Do not search the web; answer from what you know or let the user know they can turn on Web search from the + menu.",
+        }),
+      );
+
 /** For any tool that sends chat-derived text off this machine. Fails with a message for the model. */
 export const requireNetwork = current.pipe(
   Effect.filterOrFail(

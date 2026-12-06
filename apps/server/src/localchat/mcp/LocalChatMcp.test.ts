@@ -33,6 +33,7 @@ import * as ServerSettings from "../../serverSettings.ts";
 import * as LocalChatConfirm from "../LocalChatConfirm.ts";
 import * as LocalChatEvents from "../LocalChatEvents.ts";
 import * as LocalChatSecrets from "../LocalChatSecrets.ts";
+import * as LocalChatToolContext from "./LocalChatToolContext.ts";
 import * as LocalChatMcp from "./index.ts";
 
 const mode = vi.hoisted(() => ({ desktop: false, vault: false }));
@@ -386,6 +387,43 @@ it.effect("a tool call prompted by injected content never acts without the user 
     Effect.provide(shared),
     Effect.ensuring(
       Effect.sync(() => {
+        mode.desktop = false;
+        vi.restoreAllMocks();
+      }),
+    ),
+  ),
+);
+
+it.effect("blocks lc_web_search and lc_web_fetch when Web search is turned off for the chat", () =>
+  Effect.gen(function* () {
+    mode.desktop = true;
+    yield* serve;
+    const outbound = vi.spyOn(globalThis, "fetch");
+    LocalChatToolContext.setThreadWebSearchAllowed("thread-lc", false);
+
+    const searchRes = yield* rpc("/mcp/lc", "lc-token", "tools/call", {
+      name: "lc_web_search",
+      arguments: { query: "latest news" },
+    }).pipe(Effect.flatMap((response) => response.json));
+    expect(JSON.stringify(searchRes)).toContain("Web search is turned off for this chat");
+    expect((searchRes as { result?: { isError?: boolean } }).result?.isError).toBe(true);
+
+    const fetchRes = yield* rpc("/mcp/lc", "lc-token", "tools/call", {
+      name: "lc_web_fetch",
+      arguments: { url: "https://example.com" },
+    }).pipe(Effect.flatMap((response) => response.json));
+    expect(JSON.stringify(fetchRes)).toContain("Web search is turned off for this chat");
+    expect((fetchRes as { result?: { isError?: boolean } }).result?.isError).toBe(true);
+
+    const leftTheMachine = outbound.mock.calls
+      .map(([input]) => new URL(input instanceof Request ? input.url : String(input)).hostname)
+      .filter((host) => host !== "127.0.0.1" && host !== "localhost");
+    expect(leftTheMachine).toEqual([]);
+  }).pipe(
+    Effect.provide(shared),
+    Effect.ensuring(
+      Effect.sync(() => {
+        LocalChatToolContext.setThreadWebSearchAllowed("thread-lc", true);
         mode.desktop = false;
         vi.restoreAllMocks();
       }),

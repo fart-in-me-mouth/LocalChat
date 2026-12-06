@@ -913,6 +913,7 @@ export const layer: Layer.Layer<
                 text: providerMessage.text,
                 providerThread: providerThread.id,
                 driver: providerThread.driver ?? "",
+                scheduledTask: providerMessage.scheduledTaskId !== undefined,
               }),
             )
           : { _tag: "Success" as const, success: { text: "", fresh: false } };

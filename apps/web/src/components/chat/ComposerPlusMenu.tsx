@@ -87,6 +87,9 @@ export function ComposerPlusMenu({
   const [dialog, setDialog] = useState<"web-page" | "sketch" | "compare" | null>(null);
   const imagePlugin = plugins.find((plugin) => plugin.id === "image-gen");
   const imageReady = imagePlugin?.enabled === true && imagePlugin.status === "ready";
+  const webSearchPlugin = plugins.find((plugin) => plugin.id === "web-search");
+  const webSearchEnabled = webSearchPlugin === undefined ? true : webSearchPlugin.enabled === true;
+  const visibleModes = webSearchEnabled ? modes : modes.filter((mode) => mode !== "Web search");
   const modeLabels: Record<ComposerMode, string> = {
     "Web search": gt`Web search`,
     "Deep research": gt`Deep research`,
@@ -170,7 +173,13 @@ export function ComposerPlusMenu({
             </MenuItem>
           ) : null}
           <MenuSeparator />
-          {modeRow("Web search", <GlobeIcon />, gt`Web search`, gt`Answer with cited results`)}
+          {webSearchEnabled ? (
+            modeRow("Web search", <GlobeIcon />, gt`Web search`, gt`Use the web when needed`)
+          ) : (
+            <MenuItem className="min-h-9" onClick={() => void navigate({ to: "/plugins" })}>
+              <Row icon={<GlobeIcon />} label={gt`Web search`} description={gt`Off in Plugins`} />
+            </MenuItem>
+          )}
           {modeRow(
             "Deep research",
             <FileSearchIcon />,
@@ -220,7 +229,7 @@ export function ComposerPlusMenu({
           ) : null}
         </MenuPopup>
       </Menu>
-      {modes.map((mode) => (
+      {visibleModes.map((mode) => (
         <button
           key={mode}
           type="button"

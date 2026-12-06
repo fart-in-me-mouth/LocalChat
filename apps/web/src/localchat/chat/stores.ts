@@ -75,6 +75,7 @@ export type ComposerMode = (typeof COMPOSER_MODES)[number];
 interface ComposerModeState {
   readonly byKey: Readonly<Record<string, ReadonlyArray<ComposerMode>>>;
   readonly toggle: (key: string, mode: ComposerMode) => void;
+  readonly clearMode: (mode: ComposerMode) => void;
 }
 
 /** `@` tags that call on a plugin, and the plugin each one needs connected. */
@@ -99,6 +100,20 @@ export const useComposerModes = create<ComposerModeState>((set) => ({
             : [...current, mode],
         },
       };
+    }),
+  clearMode: (mode) =>
+    set((state) => {
+      let changed = false;
+      const next: Record<string, ReadonlyArray<ComposerMode>> = {};
+      for (const [key, list] of Object.entries(state.byKey)) {
+        if (list.includes(mode)) {
+          changed = true;
+          next[key] = list.filter((entry) => entry !== mode);
+        } else {
+          next[key] = list;
+        }
+      }
+      return changed ? { byKey: next } : state;
     }),
 }));
 

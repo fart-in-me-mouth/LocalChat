@@ -6,6 +6,7 @@ import {
   foldedMessageSearchText,
   indexedMessageCondition,
 } from "../orchestration-v2/messageSearchIndex.ts";
+import { setThreadWebSearchAllowed } from "../localchat/mcp/LocalChatToolContext.ts";
 import { buildDeepResearchContext } from "../localchat/research/deepResearchInstruction.ts";
 import { buildActiveStyleInstruction } from "../localchat/styles/styles.ts";
 import { isPluginEnabled } from "./LocalChatPlugins.ts";
@@ -164,14 +165,26 @@ function modeHints(
     /** Whether any indexed file is in reach of this chat. */
     readonly hasSources: boolean;
     readonly hasWebSearch: boolean;
+    readonly webSearchAllowed: boolean;
+    readonly scheduledTask: boolean;
   },
 ): ReadonlyArray<string> {
   const hints: string[] = [];
   if (mentioned(text, "@Web search"))
     hints.push(
       !mode.tools || mode.isolated
-        ? "The user asked for Web search, which is off in this chat. Say so plainly and answer from what you know."
-        : "The user turned on Web search for this message. Call lc_web_search before answering, read a result with lc_web_fetch when its snippet is not enough, and cite each claim with its result number in square brackets, like [1].",
+        ? "The user asked for Web search, which is off in this chat. Say so plainly and do not search the web; answer from what you know."
+        : !mode.hasWebSearch
+          ? "The user asked for Web search, which is turned off under Plugins. Say so plainly and do not search the web; answer from what you know."
+          : "Web search is turned on for this chat. You may call lc_web_search (and lc_web_fetch when a snippet is not enough) if the question needs up-to-date or external web information, or if the user explicitly asks you to search the web. Do not search the web when you can already answer from your own knowledge or provided sources. Whenever you do use web results, cite each claim with its result number in square brackets, like [1].",
+    );
+  else if (!mentioned(text, "@Deep research"))
+    hints.push(
+      mode.scheduledTask
+        ? mode.webSearchAllowed
+          ? "Web search is available via lc_web_search and lc_web_fetch if this scheduled task needs live web information; cite any web results inline as [1]."
+          : "Web search is turned off. Do not search or browse the web."
+        : "Web search is turned off for this chat. Do not search or browse the web; answer from your own knowledge and any provided sources.",
     );
   if (mentioned(text, "@Deep research"))
     hints.push(
@@ -354,6 +367,8 @@ export const resolvePersonalContext = (
     driver: string;
     /** Sources to quote first: files attached to this message. */
     pinnedSourceIds?: ReadonlyArray<string> | undefined;
+    /** Scheduled tasks inherit the global Web Search plugin toggle rather than the composer chip. */
+    scheduledTask?: boolean | undefined;
   },
 ) =>
   db.withTransaction(
@@ -399,6 +414,14 @@ export const resolvePersonalContext = (
         maxChars: SOURCE_PASSAGE_BUDGET,
       });
       const tools = !localChatVault;
+      const hasWebSearch = yield* isPluginEnabled(db, "web-search");
+      const scheduledTask = i.scheduledTask === true;
+      const webSearchAllowed =
+        tools &&
+        !isPrivate &&
+        hasWebSearch &&
+        (mentioned(i.text, "@Web search") || mentioned(i.text, "@Deep research") || scheduledTask);
+      setThreadWebSearchAllowed(i.thread, webSearchAllowed);
       const artifacts =
         !plain && tools && mentioned(i.text, "@Artifact:")
           ? (yield* db<{
@@ -414,7 +437,9 @@ export const resolvePersonalContext = (
         ...modeHints(i.text, {
           isolated: isPrivate,
           tools,
-          hasWebSearch: yield* isPluginEnabled(db, "web-search"),
+          hasWebSearch,
+          webSearchAllowed,
+          scheduledTask,
           hasSources:
             mentioned(i.text, "@Deep research") &&
             (yield* db`SELECT 1 FROM lc_source_files WHERE removed=0 AND status='ready' AND scope IN(SELECT value FROM json_each(${encodeTerms(sourceScopes)})) LIMIT 1`)

@@ -18,7 +18,7 @@ const WebSearchTool = Tool.make("lc_web_search", {
   ...localChatTool,
   dependencies: [...localChatTool.dependencies, LocalChatSecrets.LocalChatSecrets],
   description:
-    "Search the web for real-time news, documentation, and web pages. Returns indexed results you can cite inline as [1], [2], etc.",
+    "Search the web for real-time news, documentation, and web pages when Web search is enabled for this chat and current/external info is needed. Returns indexed results you can cite inline as [1], [2], etc.",
   parameters: Schema.Struct({
     query: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
     maxResults: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 }))),
@@ -37,7 +37,7 @@ const WebFetchTool = Tool.make("lc_web_fetch", {
   ...localChatTool,
   dependencies: [...localChatTool.dependencies, LocalChatSecrets.LocalChatSecrets],
   description:
-    "Fetch and extract readable text from a public http(s) web page. Use offset to paginate through long pages.",
+    "Fetch and extract readable text from a public http(s) web page when Web search is enabled for this chat. Use offset to paginate through long pages.",
   parameters: Schema.Struct({
     url: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
     offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),

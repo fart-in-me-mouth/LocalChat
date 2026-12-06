@@ -2,6 +2,7 @@ import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { lcFetch, lcPost } from "../api";
+import { useComposerModes } from "../chat/stores";
 import { useLocalChatEvents } from "../events";
 
 export type PluginKind = "builtin" | "mcp";
@@ -197,6 +198,9 @@ export function usePlugins() {
     }));
     try {
       const updated = await togglePlugin(id, enabled);
+      if (id === "web-search" && !updated.enabled) {
+        useComposerModes.getState().clearMode("Web search");
+      }
       setSnapshot((prev) => ({
         ...prev,
         plugins: prev.plugins.map((item) => (item.id === id ? updated : item)),

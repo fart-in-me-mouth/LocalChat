@@ -934,6 +934,7 @@ const handlers = McpToolAccess.toLayer(PluginsToolkit, {
       const events = yield* LocalChatEvents.LocalChatEvents;
 
       yield* requireEnabledPlugin(sql, "web-search", "Web Search");
+      yield* LocalChatToolContext.requireThreadWebSearch(context);
       // A failed or empty search still reaches the chat, so the user sees why nothing was cited.
       const search = yield* performWebSearch(sql, secrets, query, maxResults ?? 6).pipe(
         Effect.tapError((failure) =>
@@ -962,9 +963,10 @@ const handlers = McpToolAccess.toLayer(PluginsToolkit, {
 
   lc_web_fetch: McpToolAccess.localChat(({ url, offset, maxChars }) =>
     Effect.gen(function* () {
-      yield* LocalChatToolContext.requireNetwork;
+      const context = yield* LocalChatToolContext.requireNetwork;
       const sql = yield* SqlClient.SqlClient;
       yield* requireEnabledPlugin(sql, "web-search", "Web Search");
+      yield* LocalChatToolContext.requireThreadWebSearch(context);
 
       const fetched = yield* Effect.tryPromise({
         try: () => safeFetchText(url),

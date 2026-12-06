@@ -18,6 +18,7 @@ import {
   libraryFiles,
   inspectReference,
 } from "./persistence/LocalChatLibrary.ts";
+import * as LocalChatEvents from "./localchat/LocalChatEvents.ts";
 import * as Mime from "effect/http/Mime";
 import {
   CommandId,
@@ -96,6 +97,7 @@ import {
   browserApiCorsAllowedHeaders,
   browserApiCorsAllowedMethods,
   DESKTOP_RENDERER_ORIGINS,
+  LOCAL_CHAT_MCP_HTTP_PATH,
   MCP_HTTP_PATH,
 } from "./httpCors.ts";
 import { requestUrl } from "./requestUrl.ts";
@@ -388,7 +390,12 @@ export const layerBrowserApiCors = Layer.unwrap(
         const withDevCors = devCors ? devCors(httpEffect) : undefined;
         return Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
           const path = request.url.split("?", 1)[0];
-          if (path === MCP_HTTP_PATH || path?.startsWith(`${MCP_HTTP_PATH}/up/`)) return httpEffect;
+          if (
+            path === MCP_HTTP_PATH ||
+            path === LOCAL_CHAT_MCP_HTTP_PATH ||
+            path?.startsWith(`${MCP_HTTP_PATH}/up/`)
+          )
+            return httpEffect;
           if (!withDevCors) return withWildcardCors;
           if (request.headers.origin !== undefined) return withDevCors;
           if (request.method === "OPTIONS") {
@@ -420,7 +427,7 @@ function resolveDevRedirectUrl(devUrl: URL, requestUrl: URL): string {
   return redirectUrl.toString();
 }
 
-const authenticateRawRouteWithScope =
+export const authenticateRawRouteWithScope =
   /* Request instrumentation already owns the span; keep this helper in that context. */
   Effect.fnUntraced(function* (
     scope:
@@ -922,6 +929,7 @@ const LibraryRequest = Schema.Struct({
   thread: Schema.optional(Schema.String),
   mode: Schema.optional(Schema.String),
 });
+const FOLDER_ACTIONS = new Set(["folder", "reorder", "move", "deleteFolder", "project"]);
 export const localChatLibraryRoute = Layer.unwrap(
   Effect.map(ProjectionStoreV2, (projectionStore) =>
     HttpRouter.add(
@@ -1232,6 +1240,12 @@ export const localChatLibraryRoute = Layer.unwrap(
             },
             { status: 400 },
           );
+        // Every open window lists projects; tell them all, not only the one that made the change.
+        if (FOLDER_ACTIONS.has(decoded.success.action)) {
+          const events = yield* Effect.serviceOption(LocalChatEvents.LocalChatEvents);
+          if (Option.isSome(events))
+            yield* events.value.publish({ topic: "library", id: decoded.success.id ?? "" });
+        }
         return HttpServerResponse.jsonUnsafe(yield* librarySnapshot(db), {
           headers: { "Cache-Control": "no-store" },
         });

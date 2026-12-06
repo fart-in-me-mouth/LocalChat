@@ -458,7 +458,7 @@ export function AddProviderInstanceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <WizardPopup size="wide">
         <WizardHeader
-          title={gt`Add provider`}
+          title={gt`Add account`}
           description={
             <T>
               Add an account or configure a provider on <Var>{environmentLabel}</Var>.

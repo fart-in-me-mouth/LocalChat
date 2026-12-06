@@ -1,17 +1,17 @@
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import {
+  CalendarClockIcon,
+  LayoutGridIcon,
+  LibraryBigIcon,
+  PanelLeftCloseIcon,
+  PlugIcon,
+  SearchIcon,
+  SquarePenIcon,
+} from "lucide-react";
 import { useGT } from "gt-react";
-import { memo } from "react";
+import { memo, type ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
 
-import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
-import { shortcutLabelForCommand } from "../../keybindings";
-import {
-  navigateHistory,
-  useCanNavigateHistory,
-  type HistoryDirection,
-} from "../../navigationHistory";
-import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { usePrimaryEnvironmentId } from "../../state/environments";
@@ -25,10 +25,15 @@ import {
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { SidebarUpdateArchitectureWarning } from "./SidebarUpdatePill";
-import { SidebarFooter, SidebarTrigger } from "../ui/sidebar";
+import { SidebarFooter, SidebarTrigger, useSidebar, useSidebarMobile } from "../ui/sidebar";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+const ROW_STYLE = { fontSize: 13.5 } as const;
+
+const ROW_CLASS_NAME =
+  "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-50";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -38,6 +43,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   const stageLabel = useEnvironmentStageLabel();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
+  const { toggleSidebar } = useSidebar();
   const backdropVariant = resolveSidebarStageBackdropVariant(
     stageLabel,
     environmentIdentificationMode,
@@ -50,7 +56,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   return (
     <div
       className={cn(
-        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3",
+        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-1 pr-2",
         isElectron && "drag-region",
       )}
     >
@@ -62,33 +68,62 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           aria-label={gt`Toggle main sidebar`}
         />
       </div>
-      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex shrink-0 items-center gap-1">
-          <SidebarBrand onBackdrop={backdropVariant !== null} />
-          {isElectron ? (
-            <div className="hidden items-center md:flex">
-              <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
-              <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
-            </div>
-          ) : null}
-        </div>
+      <div className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
+        <SidebarBrand onBackdrop={backdropVariant !== null} />
         {pillLabel ? (
-          <div className="ml-1 flex h-7 items-center">
-            <Badge data-environment-identification="pill" size="sm" variant="secondary">
-              {pillLabel}
-            </Badge>
-          </div>
+          <Badge data-environment-identification="pill" size="sm" variant="secondary">
+            {pillLabel}
+          </Badge>
         ) : null}
+      </div>
+      <div className="relative z-10 flex shrink-0 items-center [-webkit-app-region:no-drag]">
+        <HeaderIconButton
+          label={gt`Search chats`}
+          onClick={() => openCommandPalette({ query: "" })}
+        >
+          <SearchIcon className="size-4" />
+        </HeaderIconButton>
+        <HeaderIconButton
+          className="hidden md:inline-flex"
+          label={gt`Close sidebar`}
+          onClick={toggleSidebar}
+        >
+          <PanelLeftCloseIcon className="size-4" />
+        </HeaderIconButton>
       </div>
     </div>
   );
 });
 
+function HeaderIconButton({
+  label,
+  className,
+  children,
+  ...rest
+}: { label: string } & Omit<ComponentProps<typeof Button>, "aria-label" | "size" | "variant">) {
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          {...rest}
+          aria-label={label}
+          className={cn("size-7", className)}
+          size="icon-sm"
+          variant="ghost-muted"
+        />
+      }
+      label={label}
+      side="bottom"
+    >
+      {children}
+    </SharedTooltipTrigger>
+  );
+}
+
 export function SidebarBrandWidthProbe({
-  isElectron,
   onWidthChange,
 }: {
-  isElectron: boolean;
+  isElectron?: boolean;
   onWidthChange: (width: number) => void;
 }) {
   const observeWidth = (probe: HTMLDivElement) => {
@@ -105,53 +140,9 @@ export function SidebarBrandWidthProbe({
     >
       <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
         <SidebarBrandMark onBackdrop={false} />
-        {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
+        <div className="w-14" />
       </div>
     </div>
-  );
-}
-
-function HistoryNavigationButton({
-  direction,
-  onBackdrop,
-}: {
-  direction: HistoryDirection;
-  onBackdrop: boolean;
-}) {
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const enabled = useCanNavigateHistory(direction);
-  const gt = useGT();
-  const label = direction === "back" ? gt`Go back` : gt`Go forward`;
-  const shortcutLabel = shortcutLabelForCommand(
-    keybindings,
-    direction === "back" ? "navigation.back" : "navigation.forward",
-  );
-  const Icon = direction === "back" ? ArrowLeftIcon : ArrowRightIcon;
-  return (
-    <SharedTooltipTrigger
-      render={
-        <Button
-          aria-label={label}
-          className={cn(
-            "[-webkit-app-region:no-drag]",
-            onBackdrop && "relative top-auto translate-y-0",
-          )}
-          disabled={!enabled}
-          onClick={() => navigateHistory(direction)}
-          size="icon-sm"
-          variant={onBackdrop ? "media-navigation" : "ghost"}
-        />
-      }
-      label={
-        <>
-          {label}
-          {shortcutLabel ? ` (${shortcutLabel})` : ""}
-        </>
-      }
-      side="bottom"
-    >
-      <Icon className="size-3.5" />
-    </SharedTooltipTrigger>
   );
 }
 
@@ -159,9 +150,9 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   const gt = useGT();
   return (
     <Link
-      aria-label={gt`T3 Code home`}
+      aria-label={gt`Local Chat home`}
       className={cn(
-        "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
+        "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md px-1 outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex [-webkit-app-region:no-drag]",
         onBackdrop ? "text-primary-foreground" : "text-foreground",
       )}
       to="/"
@@ -173,48 +164,90 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
-    <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
-      <span aria-hidden="true" className="rounded bg-primary px-1 text-primary-foreground">
-        L
-      </span>
-      <span
-        className={cn(
-          "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
-          onBackdrop ? "text-primary-foreground/70" : "text-muted-foreground",
-        )}
-      >
-        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-        {"Local Chat"}
-      </span>
+    <span
+      className={cn(
+        "truncate text-base font-semibold tracking-tight",
+        onBackdrop ? "text-primary-foreground" : "text-foreground",
+      )}
+    >
+      {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
+      {"Local Chat"}
     </span>
   );
 }
 
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+/** "New chat", "Library" and the LocalChat pages, the rows under the header. */
+export const SidebarPrimaryActions = memo(function SidebarPrimaryActions() {
   const gt = useGT();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
   const target = scratchEnvironmentId(usePrimaryEnvironmentId());
+  const closeMobile = () => {
+    if (isMobile) setOpenMobile(false);
+  };
+  return (
+    <nav aria-label={gt`Sidebar actions`} className="flex flex-col gap-px">
+      <button
+        type="button"
+        className={ROW_CLASS_NAME}
+        style={ROW_STYLE}
+        disabled={!target}
+        onClick={() => {
+          if (!target) return;
+          if (isMobile) setOpenMobile(false);
+          void startScratchThread(target);
+        }}
+      >
+        <SquarePenIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {gt`New chat`}
+      </button>
+      <button
+        type="button"
+        className={ROW_CLASS_NAME}
+        style={ROW_STYLE}
+        onClick={() => {
+          if (isMobile) setOpenMobile(false);
+          window.dispatchEvent(new Event("localchat:library"));
+        }}
+      >
+        <LibraryBigIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {gt`Library`}
+      </button>
+      <Link to="/space" className={ROW_CLASS_NAME} style={ROW_STYLE} onClick={closeMobile}>
+        <LayoutGridIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {gt`Space`}
+      </Link>
+      <Link to="/scheduled" className={ROW_CLASS_NAME} style={ROW_STYLE} onClick={closeMobile}>
+        <CalendarClockIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {gt`Scheduled`}
+      </Link>
+      <Link to="/plugins" className={ROW_CLASS_NAME} style={ROW_STYLE} onClick={closeMobile}>
+        <PlugIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {gt`Plugins`}
+      </Link>
+    </nav>
+  );
+});
+
+export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+  const gt = useGT();
   return (
     <SidebarFooter>
-      {typeof window !== "undefined" && window.desktopBridge ? (
-        <SidebarUpdateArchitectureWarning />
-      ) : null}
-      <button
-        className="lc-action primary"
-        disabled={!target}
-        onClick={() => target && void startScratchThread(target)}
-      >{gt`New chat`}</button>
-      <button
-        className="lc-action"
-        onClick={() => openCommandPalette({ query: "" })}
-      >{gt`Search conversations`}</button>
-      <Link className="lc-action" to="/settings/providers">{gt`Providers & accounts`}</Link>
-      <button
-        className="lc-action"
-        onClick={() => window.dispatchEvent(new Event("localchat:library"))}
-      >{gt`Memory & library`}</button>
-      <Link className="lc-action" to="/usage">{gt`Usage & limits`}</Link>
-      <SidebarThreadUndoNotice />
+      <div className="flex flex-col gap-1">
+        {typeof window !== "undefined" && window.desktopBridge ? (
+          <SidebarUpdateArchitectureWarning />
+        ) : null}
+        <SidebarThreadUndoNotice />
+        <Link className={cn(ROW_CLASS_NAME, "h-9")} style={ROW_STYLE} to="/settings">
+          <span
+            aria-hidden
+            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
+          >
+            {"L"}
+          </span>
+          {gt`Settings`}
+        </Link>
+      </div>
     </SidebarFooter>
   );
 });

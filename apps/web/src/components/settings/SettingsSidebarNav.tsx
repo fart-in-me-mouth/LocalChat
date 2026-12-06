@@ -9,6 +9,9 @@ import {
 } from "react";
 import {
   ArchiveIcon,
+  DatabaseIcon,
+  GaugeIcon,
+  UserRoundPenIcon,
   FlaskConicalIcon,
   BotIcon,
   PlugIcon,
@@ -120,12 +123,16 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/labs": FlaskConicalIcon,
   "/settings/about": InfoIcon,
   "/settings/archived": ArchiveIcon,
+  "/settings/personalization": UserRoundPenIcon,
+  "/settings/data-controls": DatabaseIcon,
+  "/settings/usage": GaugeIcon,
 };
 
 // Detail pages without a nav entry highlight the page that links to them.
 const SETTINGS_DETAIL_PAGE_PARENTS: Readonly<Record<string, SettingsPath>> = {
   "/settings/diagnostics": "/settings/maintenance",
   "/settings/open-source-licenses": "/settings/about",
+  "/settings/archived": "/settings/data-controls",
 };
 
 function scrollResultIntoView(row: HTMLElement | null) {

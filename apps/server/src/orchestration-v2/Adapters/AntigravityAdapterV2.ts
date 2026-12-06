@@ -1,3 +1,4 @@
+import { localChatDesktop } from "@t3tools/provider-core/server/localChatMode";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   ProviderDriverKind,
@@ -278,7 +279,8 @@ export function makeAntigravityAcpAdapterFlavor(
     // Agents that advertise HTTP MCP skip the stdio bridge process; others keep stdio.
     mcpOverHttp: true,
     // Antigravity freezes its toolbox per turn, so optional T3 tools run through `tool_call`.
-    deferMcpTools: "proxy",
+    // LocalChat's server lists its few tools directly, so there is nothing to defer.
+    deferMcpTools: localChatDesktop ? false : "proxy",
     sessionCarriesPullRequestLinking: antigravityAppendsSystemPrompt,
     makeRuntime,
     buildAttachmentPrompt: ({ text, attachments, resolveAttachmentPath, promptCapabilities }) =>

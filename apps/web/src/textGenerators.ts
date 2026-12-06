@@ -1,4 +1,3 @@
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import {
@@ -25,7 +24,6 @@ import {
   providerInstanceEntriesFor,
 } from "./providerInstances";
 import { m, type MessageResolver } from "./i18n/messages";
-import { appAtomRegistry } from "./rpc/atomRegistry";
 import { formatEnvironmentQueryError } from "./state/query";
 import { serverEnvironment } from "./state/server";
 
@@ -37,7 +35,7 @@ export interface TextGeneratorPreset {
   readonly baseUrl: string;
 }
 
-export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
+const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
   { id: "openai", label: "OpenAI", kind: "openaiCompatible", baseUrl: "https://api.openai.com/v1" },
   {
     id: "openrouter",
@@ -59,7 +57,7 @@ export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
   },
 ];
 
-export function textGeneratorDisplayName(
+function textGeneratorDisplayName(
   config: TextGeneratorConfig,
   resolve: MessageResolver = m,
 ): string {
@@ -79,7 +77,7 @@ export function textGeneratorDisplayName(
  * The service a text generator reaches, which picks its picker icon. It stands in for the driver
  * kind in picker entries only, so generators of one service share an icon and get instance badges.
  */
-export function textGeneratorBrand(config: Pick<TextGeneratorConfig, "kind" | "baseUrl">) {
+function textGeneratorBrand(config: Pick<TextGeneratorConfig, "kind" | "baseUrl">) {
   if (config.kind === "anthropic") return ProviderDriverKind.make("anthropic");
   let url: URL | null = null;
   try {
@@ -149,89 +147,6 @@ const textGeneratorCatalogAtom = Atom.family((keys: string) =>
     (JSON.parse(keys) as ReadonlyArray<string>).map((key) => get(textGeneratorModelsAtom(key))),
   ).pipe(Atom.withLabel(`text-generator-catalog:${keys}`)),
 );
-
-/**
- * Has open pickers ask the server again. Needed after a saved key changes: clients only see the
- * redaction marker, so the cache key does not change with it.
- */
-export function rereadTextGeneratorModels(environmentId: EnvironmentId, id: ProviderInstanceId) {
-  const atom = refreshCountAtom(`${environmentId}:${id}`);
-  appAtomRegistry.set(atom, appAtomRegistry.get(atom) + 1);
-}
-
-/**
- * Asks the API for its model list again, skipping the server's cache, then has open pickers
- * read it. Resolves to the model count, or the error to show.
- */
-export async function refreshTextGeneratorModels(
-  environmentId: EnvironmentId,
-  id: ProviderInstanceId,
-): Promise<{ readonly count: number } | { readonly error: string }> {
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    serverEnvironment.listTextGeneratorModels,
-    { environmentId, input: { id, refresh: true } },
-    { reportFailure: false },
-  );
-  rereadTextGeneratorModels(environmentId, id);
-  return result._tag === "Success"
-    ? { count: result.value.models.length }
-    : { error: formatEnvironmentQueryError(result.cause) };
-}
-
-/** Lists the models unsaved settings reach, to check them before saving. */
-export async function checkTextGeneratorConfig(
-  environmentId: EnvironmentId,
-  id: ProviderInstanceId,
-  config: TextGeneratorConfig,
-): Promise<{ readonly models: ReadonlyArray<TextGeneratorModel> } | { readonly error: string }> {
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    serverEnvironment.listTextGeneratorModels,
-    { environmentId, input: { id, config } },
-    { reportFailure: false },
-  );
-  return result._tag === "Success"
-    ? { models: result.value.models }
-    : { error: formatEnvironmentQueryError(result.cause) };
-}
-
-/**
- * Has a saved generator's model answer a tiny prompt. Some APIs list models without checking the
- * key, so only this proves the key, endpoint, and model together. Resolves to the error, if any.
- */
-export async function testTextGeneratorModel(
-  environmentId: EnvironmentId,
-  id: ProviderInstanceId,
-  model: string,
-): Promise<string | null> {
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    serverEnvironment.listTextGeneratorModels,
-    { environmentId, input: { id, test: true, model } },
-    { reportFailure: false },
-  );
-  return result._tag === "Success" ? null : formatEnvironmentQueryError(result.cause);
-}
-
-/** A saved text generator's model list, shared with the pickers. */
-export function useTextGeneratorModels(
-  environmentId: EnvironmentId,
-  id: ProviderInstanceId,
-  config: TextGeneratorConfig,
-): AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, string> {
-  return useAtomValue(
-    textGeneratorModelsAtom(
-      JSON.stringify([
-        environmentId,
-        id,
-        config.kind,
-        config.baseUrl,
-        config.apiKey,
-      ] satisfies ModelsKey),
-    ),
-  );
-}
 
 function toProviderModel(model: TextGeneratorModel): ServerProviderModel {
   return { slug: model.id, name: model.name, isCustom: false, capabilities: null };

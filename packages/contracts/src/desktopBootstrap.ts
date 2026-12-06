@@ -19,6 +19,8 @@ export const DesktopBackendBootstrap = Schema.Struct({
   desktopBootstrapSecret: Schema.optionalKey(Schema.String),
   // Fresh per launch. A backend without a control channel proves it holds this before it counts as ready; see @t3tools/shared/desktopReadinessProof.
   desktopReadinessSecret: Schema.optionalKey(Schema.String),
+  // LocalChat only: 64 hex characters unwrapped by the launcher's OS keystore. Sent on stdin, never in the environment, which provider CLIs inherit.
+  localChatMasterKey: Schema.optionalKey(Schema.String),
   // Absent means the backend must hydrate PATH, as WSL and older desktops require.
   shellEnvironmentPrepared: Schema.optionalKey(Schema.Boolean),
   tailscaleServeEnabled: Schema.Boolean,

@@ -526,39 +526,6 @@ function DictionaryEditor(props: {
   );
 }
 
-/** Vocabulary stored on the environment with the project, read by everyone who dictates there. */
-function ProjectDictionaryRow() {
-  const setting = useSearchableSetting();
-  const gt = useGT();
-  const scope = useOptionalSettingsScope();
-  const words = useScopedSettings((settings) => settings.speechProjectCustomWords);
-  const updateScopedSettings = useUpdateScopedSettings();
-  if (scope === null) return null;
-  const isProjectScope = scope.scope.kind === "project" || scope.scope.kind === "checkout";
-  return (
-    <SettingsRow
-      serverScoped
-      settingKeys={["speechProjectCustomWords"]}
-      {...setting("speech-project-dictionary")}
-      title={isProjectScope ? gt`Project dictionary` : gt`Shared dictionary`}
-      description={
-        isProjectScope
-          ? gt`Used by everyone who dictates in ${{ label: scope.scope.label }}.`
-          : gt`Used by everyone who dictates on this environment.`
-      }
-    >
-      <div className="mt-3 pb-2">
-        <DictionaryEditor
-          label={isProjectScope ? gt`project dictionary` : gt`shared dictionary`}
-          words={words}
-          disabled={scope.connectedEnvironments.length === 0}
-          onChange={(next) => updateScopedSettings({ speechProjectCustomWords: next })}
-        />
-      </div>
-    </SettingsRow>
-  );
-}
-
 /** Cleanup runs on the draft's environment, so its model is an environment setting there. */
 function CleanupModelRow() {
   const setting = useSearchableSetting();
@@ -1892,7 +1859,6 @@ export function VoiceSettingsPanel() {
             />
           </div>
         </SettingsRow>
-        <ProjectDictionaryRow />
       </SettingsSection>
 
       <SettingsSection id={setting("speech-post-processing").id} title={gt`Cleanup`}>

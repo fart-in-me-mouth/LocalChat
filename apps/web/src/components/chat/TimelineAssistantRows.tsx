@@ -1,19 +1,28 @@
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
-import { MessageId, type TurnItemId } from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
+import { serverEnvironment } from "~/state/server";
+import { getDisplayModelName } from "./providerIconUtils";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
-import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
-import { responseContextRecord } from "~/lib/composerContextRecords";
+import { linkCitations, ThreadWebSources, useHasWebSources } from "~/localchat/chat/citations";
+import { ReplyTimingLabel } from "~/localchat/chat/turnActions";
+import { ContextInspectorBadge } from "~/localchat/polish";
+import { ReadAloudButton } from "~/localchat/voice";
+import { RegenerateControls, VariantSwitcher } from "~/localchat/chat/variants";
+import { GitForkIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
-import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
+import { useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
@@ -21,33 +30,72 @@ import { cn } from "~/lib/utils";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { readThreadTurnItems } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
-import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
+import {
+  TimelineRowCtx,
+  TimelineRowActivityCtx,
+  type RegenerateTarget,
+  type TimelineRow,
+} from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-function ReplyAttribution({
-  item,
-}: {
-  item: NonNullable<Extract<TimelineRow, { kind: "message" }>["projectedItem"]>;
-}) {
-  const gt = useGT();
+type AssistantProjectedItem = NonNullable<
+  Extract<TimelineRow, { kind: "message" }>["projectedItem"]
+>;
+
+// Keyed per answer so provider status pushes don't re-render every message.
+const assistantAttributionAtom = Atom.family((key: string) =>
+  Atom.make((get): string => {
+    const [environmentId = "", instanceId = "", ...modelParts] = key.split("|");
+    const model = modelParts.join("|");
+    if (!instanceId) return "";
+    const config = get(serverEnvironment.configValueAtom(environmentId as EnvironmentId));
+    const provider = config?.providers.find((candidate) => candidate.instanceId === instanceId);
+    const [entry] = provider
+      ? brandProviderInstanceEntries(deriveProviderInstanceEntries([provider]), config!.settings)
+      : [];
+    const option = provider?.models.find((candidate) => candidate.slug === model);
+    return (
+      (entry?.displayName ?? instanceId) + " · " + (option ? getDisplayModelName(option) : model)
+    );
+  }).pipe(Atom.withLabel("assistant-attribution")),
+);
+
+/** Which provider and model answered, or null when the item does not record one. */
+function useAssistantAttributionLabel(item: AssistantProjectedItem): string | null {
   const ctx = use(TimelineRowCtx);
   const { run } = useV2ItemSupport({
     environmentId: ctx.activeThreadEnvironmentId,
     sourceThreadId: item.sourceThreadId,
     sourceItemId: item.sourceItemId,
   });
-  return (
-    <h3 className="mb-1 select-none text-xs font-medium text-muted-foreground">
-      {run
-        ? run.providerInstanceId + " · " + run.modelSelection.model
-        : item.item.runId === null &&
-            item.item.id.startsWith("thread-import:v1:") &&
-            item.item.title
-          ? item.item.title
-          : gt`Assistant`}
-    </h3>
+  const runLabel = useAtomValue(
+    assistantAttributionAtom(
+      run
+        ? [ctx.activeThreadEnvironmentId, run.providerInstanceId, run.modelSelection.model].join(
+            "|",
+          )
+        : "||",
+    ),
   );
+  if (run) return runLabel;
+  if (item.item.runId === null && item.item.id.startsWith("thread-import:v1:") && item.item.title) {
+    return item.item.title;
+  }
+  return null;
+}
+
+// The visible label sits in the action row under the message; this keeps the heading for screen readers.
+function ReplyAttribution({ item }: { item: AssistantProjectedItem }) {
+  const gt = useGT();
+  const label = useAssistantAttributionLabel(item);
+  return <MessageAuthorHeading>{label ?? gt`Assistant`}</MessageAuthorHeading>;
+}
+
+function AssistantModelLabel({ item }: { item: AssistantProjectedItem }) {
+  const label = useAssistantAttributionLabel(item);
+  if (label === null) return null;
+  return <span className="select-none truncate text-muted-foreground/80">{label}</span>;
 }
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
@@ -59,6 +107,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.projectedItem?.item.id,
   );
   const text = liveText ?? row.message.text;
+  const hasWebSources = useHasWebSources(ctx.threadRef?.threadId);
   const messageText =
     !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
       ? gt`(empty response)`
@@ -66,7 +115,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
 
   return (
     <>
-      <div className="relative min-w-0 px-1 py-0.5">
+      <div className="relative min-w-0 px-1 py-0.5 text-reply">
         {row.projectedItem ? (
           <ReplyAttribution item={row.projectedItem} />
         ) : (
@@ -81,7 +130,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             listRef={ctx.listRef}
           >
             <ChatMarkdown
-              text={messageText}
+              text={linkCitations(messageText, hasWebSources)}
               renderInsights
               previewMarkdownFences
               cwd={ctx.markdownCwd}
@@ -102,6 +151,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             />
           </AssistantCitationSource>
         </div>
+        {ctx.threadRef && ctx.regenerate?.assistantMessageId === row.message.id ? (
+          <ThreadWebSources threadId={ctx.threadRef.threadId} />
+        ) : null}
         {!row.showAssistantMeta && row.projectedItem?.item.status === "interrupted" ? (
           <div className="mt-1.5 flex">
             <AssistantStatusBadge status="interrupted" />
@@ -194,12 +246,12 @@ function AssistantForkButton({
               () => setBusy(false),
             );
           }}
-          aria-label={gt`Fork from this response`}
+          aria-label={gt`Branch in new chat`}
         />
       }
       label={
         <>
-          <T>Fork from this response</T>
+          <T>Branch in new chat</T>
         </>
       }
     >
@@ -244,12 +296,14 @@ function AssistantMessageMeta({
 }) {
   const ctx = use(TimelineRowCtx);
   const m = useMessages();
+  const activity = use(TimelineRowActivityCtx);
+  const isLastAnswer = !message.streaming && ctx.regenerate?.assistantMessageId === message.id;
 
   return (
     <div
       className={cn(
         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
-        alwaysVisible
+        alwaysVisible || isLastAnswer
           ? "opacity-100"
           : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
         className,
@@ -263,11 +317,39 @@ function AssistantMessageMeta({
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
+      {!message.streaming && message.text.trim().length > 0 ? (
+        <ReadAloudButton messageId={message.id} text={message.text} />
+      ) : null}
       {projectedItem?.item.type === "assistant_message" ? (
         <AssistantForkButton projectedItem={projectedItem} />
       ) : null}
-      {!message.streaming && projectedItem ? (
-        <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
+      {!message.streaming && ctx.regenerate?.assistantMessageId === message.id ? (
+        ctx.threadRef ? (
+          <>
+            <RegenerateControls
+              threadRef={ctx.threadRef}
+              messageId={ctx.regenerate.userMessageId}
+              disabled={activity.isRevertingCheckpoint || activity.isWorking}
+              fallback={() => runRegenerate(ctx.regenerate)}
+            />
+            <VariantSwitcher
+              threadRef={ctx.threadRef}
+              userMessageId={ctx.regenerate.userMessageId}
+            />
+          </>
+        ) : (
+          <AssistantRegenerateButton target={ctx.regenerate} />
+        )
+      ) : null}
+      <ReplyTimingLabel
+        threadRef={ctx.threadRef ?? null}
+        messageId={message.id}
+        chars={message.text.length}
+        streaming={Boolean(message.streaming)}
+      />
+      {!message.streaming && projectedItem ? <AssistantModelLabel item={projectedItem} /> : null}
+      {!message.streaming && ctx.threadRef && projectedItem?.item.runId ? (
+        <ContextInspectorBadge threadId={ctx.threadRef.threadId} runId={projectedItem.item.runId} />
       ) : null}
       {!message.streaming && (
         <SharedTooltipTrigger
@@ -281,33 +363,17 @@ function AssistantMessageMeta({
   );
 }
 
-function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemId: TurnItemId }) {
-  const ctx = use(TimelineRowCtx);
+const runRegenerate = (target: RegenerateTarget | null | undefined) =>
+  target?.run({
+    turnCount: target.turnCount,
+    messageId: target.userMessageId,
+    text: target.text,
+    hasAttachments: target.hasAttachments,
+  });
+
+function AssistantRegenerateButton({ target }: { target: RegenerateTarget }) {
+  const activity = use(TimelineRowActivityCtx);
   const gt = useGT();
-  const { threadRef, onReplyToResponse } = ctx;
-  if (!threadRef || !onReplyToResponse || !message.text.trim()) return null;
-
-  const reply = () => {
-    // The meta row can sit below trailing tool rows, so the message may be virtualized away.
-    const source = [
-      ...document.querySelectorAll<HTMLElement>("[data-assistant-citation-source]"),
-    ].find(
-      (element) =>
-        element.dataset.assistantCitationSource === message.id &&
-        element.dataset.assistantCitationThread === threadRef.threadId &&
-        element.dataset.assistantCitationEnvironment === threadRef.environmentId,
-    );
-    const opening = captureAssistantMessageOpening(source ?? null, message.text);
-    if (!opening) return;
-    onReplyToResponse(
-      responseContextRecord({
-        citation: { version: 1, ...threadRef, messageId: message.id, ...opening },
-        itemId,
-        subagents: readResponseSubagents(threadRef, itemId),
-      }),
-    );
-  };
-
   return (
     <SharedTooltipTrigger
       render={
@@ -315,17 +381,18 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
           type="button"
           size="xs"
           variant="ghost-muted"
-          onClick={reply}
-          aria-label={gt`Reply to this response`}
+          disabled={activity.isRevertingCheckpoint || activity.isWorking}
+          onClick={() => runRegenerate(target)}
+          aria-label={gt`Regenerate response`}
         />
       }
       label={
         <>
-          <T>Reply to this response</T>
+          <T>Regenerate response</T>
         </>
       }
     >
-      <ReplyIcon className="size-3" />
+      <RefreshCwIcon className="size-3" />
     </SharedTooltipTrigger>
   );
 }

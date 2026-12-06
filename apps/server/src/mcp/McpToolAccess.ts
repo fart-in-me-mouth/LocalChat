@@ -149,6 +149,28 @@ const requireThreadCaller = McpInvocationContext.McpInvocationContext.pipe(
   Effect.flatMap((scope) => McpInvocationContext.requireThreadScope(scope, "This tool")),
 );
 
+const localChatCaller = McpInvocationContext.McpInvocationContext.pipe(
+  Effect.flatMap((scope) =>
+    scope.audience === "lc"
+      ? McpInvocationContext.requireThreadScope(scope, "This tool")
+      : Effect.fail(
+          new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "This tool belongs to LocalChat.",
+          }),
+        ),
+  ),
+  Effect.andThen(loadCaller()),
+  Effect.tap(assertLiveCaller),
+);
+
+/**
+ * A LocalChat tool: the calling chat must be live, and nothing else is checked here. Runtime-mode
+ * ceilings do not apply (LocalChat pins one mode); a tool that acts asks `LocalChatConfirm`.
+ */
+export const localChat = <P, A, E, R>(handle: (params: P) => Effect.Effect<A, E, R>) =>
+  declare((params: P) => localChatCaller.pipe(Effect.flatMap(() => handle(params))), undefined);
+
 export const reads = <P, A, E, R>(handle: (params: P) => Effect.Effect<A, E, R>) =>
   declare(
     (params: P) => handle(params),

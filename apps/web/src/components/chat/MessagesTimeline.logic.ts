@@ -56,6 +56,7 @@ import {
   type WorkLogEntry,
 } from "../../session-logic";
 import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
+import type { RegenerateTarget } from "./timelineRowContext";
 import {
   idleCompactionOf,
   isCompactionCommandMessage,
@@ -1663,6 +1664,13 @@ function runningSubagentsAtRunTail(entries: ReadonlyArray<TimelineEntry>, runId:
   return running;
 }
 
+/** A chat app has no use for the runtime's complaints about MCP servers from the user's coding setup. */
+function isMcpStartupNotice(entry: TimelineEntry): boolean {
+  if (entry.kind !== "work") return false;
+  const text = `${entry.entry.label} ${entry.entry.detail ?? ""}`;
+  return /MCP (client|server).*failed to start|MCP startup failed/i.test(text);
+}
+
 function timelineRowEntries(
   input: Pick<
     MessagesTimelineRowsInput,
@@ -1676,7 +1684,9 @@ function timelineRowEntries(
   >,
 ) {
   const visibility = input.toolCallVisibility ?? "showAll";
-  const entries = withoutSupersededBlankReplies(input.timelineEntries);
+  const entries = withoutSupersededBlankReplies(
+    input.timelineEntries.filter((entry) => !isMcpStartupNotice(entry)),
+  );
   let shown = entries;
   if (visibility === "zen") {
     const answering = input.isWorking && input.latestRun?.turnEnded !== true;
@@ -3134,4 +3144,38 @@ export function sameRowsInput(
     return false;
   }
   return Object.keys(left).length === Object.keys(right).length;
+}
+
+/** The last finished answer, paired with the user message that asked it; null while a turn runs. */
+export function deriveRegenerateTarget(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  isWorking: boolean,
+  run: RegenerateTarget["run"] | undefined,
+): RegenerateTarget | undefined {
+  if (!run || isWorking) return undefined;
+  let answer: { readonly id: MessageId } | undefined;
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index]!;
+    if (row.kind === "assistant-meta" || (row.kind === "message" && row.message.role !== "user")) {
+      if (answer === undefined) {
+        if (row.message.streaming || (row.kind === "message" && !row.showAssistantMeta)) {
+          return undefined;
+        }
+        answer = row.message;
+      }
+      continue;
+    }
+    if (row.kind === "message" && row.message.role === "user") {
+      if (answer === undefined || typeof row.revertTurnCount !== "number") return undefined;
+      return {
+        assistantMessageId: answer.id,
+        userMessageId: row.message.id,
+        turnCount: row.revertTurnCount,
+        text: row.message.text,
+        hasAttachments: (row.message.attachments?.length ?? 0) > 0,
+        run,
+      };
+    }
+  }
+  return undefined;
 }

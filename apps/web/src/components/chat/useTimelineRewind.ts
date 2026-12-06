@@ -54,6 +54,8 @@ interface TimelineRewindInput {
   readonly composerRef: ComposerHandleRef;
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly setThreadError: ReturnType<typeof makeThreadErrorSetter>;
+  /** Sends a plain message with the model currently selected in the composer. */
+  readonly sendText: (text: string, failureMessage: string) => Promise<void>;
 }
 
 /**
@@ -79,6 +81,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     composerRef,
     composerDraftTarget,
     setThreadError,
+    sendText,
   } = input;
   const navigate = useNavigate();
   const router = useRouter();
@@ -98,6 +101,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     turnCount: number,
     messageId: MessageId,
     restoreFiles?: boolean,
+    resend?: { readonly text: string },
   ) => {
     const localApi = readLocalApi();
     if (
@@ -146,6 +150,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       rewindingThreadKeys: new Set(store.rewindingThreadKeys).add(routeThreadKey),
     }));
     setThreadError(activeThread.id, null);
+    const draftBefore = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
     const rewind = await rewindToMessage({
       message,
       environmentId,
@@ -169,6 +174,17 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       setThreadError(activeThread.id, rewind.error);
       return;
     }
+    if (resend !== undefined) {
+      // Regenerating re-asks at once, so the composer keeps what the user had typed.
+      const keptPrompt = draftBefore?.prompt ?? "";
+      useComposerDraftStore.getState().setPrompt(composerDraftTarget, keptPrompt);
+      if (currentRouteThreadKeyRef.current === routeThreadKey) {
+        promptRef.current = keptPrompt;
+        composerRef.current?.resetCursorState({ prompt: keptPrompt, cursor: keptPrompt.length });
+      }
+      await sendText(resend.text, m(msg("Failed to regenerate the response.")));
+      return;
+    }
     if (currentRouteThreadKeyRef.current === routeThreadKey) {
       const nextPrompt = rewind.prompt;
       promptRef.current = nextPrompt;
@@ -183,6 +199,23 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     void onRevertToTurnCount(turnCount, messageId, restoreFiles);
   };
   const onConfirmRevertStable = useStableCallback(onConfirmRevert);
+
+  const onRegenerateResponse = (target: {
+    readonly turnCount: number;
+    readonly messageId: MessageId;
+    readonly text: string;
+    readonly hasAttachments: boolean;
+  }) => {
+    // Attachments cannot be re-sent from here, so those turns restore into the composer instead.
+    if (target.hasAttachments || target.text.trim().length === 0) {
+      void onRevertToTurnCountStable(target.turnCount, target.messageId, false);
+      return;
+    }
+    void onRevertToTurnCountStable(target.turnCount, target.messageId, false, {
+      text: target.text,
+    });
+  };
+  const onRegenerateResponseStable = useStableCallback(onRegenerateResponse);
 
   const onForkFromRun = async (input: {
     readonly sourceThreadId: ThreadId;
@@ -232,12 +265,14 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   };
   const onForkFromRunStable = useStableCallback(onForkFromRun);
   const onRevertTimelineTurn = (targetTurnCount: number, messageId: MessageId) => {
-    void onRevertToTurnCountStable(targetTurnCount, messageId);
+    // A chat has no files to restore, so skip the repository confirmation.
+    void onRevertToTurnCountStable(targetTurnCount, messageId, false);
   };
   const onRevertTimelineTurnStable = useStableCallback(onRevertTimelineTurn);
   return {
     onConfirmRevertStable,
     onForkFromRunStable,
+    onRegenerateResponseStable,
     onRevertTimelineTurnStable,
   };
 }

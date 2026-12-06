@@ -116,8 +116,10 @@ NodeFS.copyFileSync(
 console.log("Portable executable:", dest("Local Chat.exe"));
 if (!process.argv.includes("--no-zip")) {
   const zip = output + ".zip";
+  // Git Bash puts GNU tar first on PATH; it reads "C:" as a remote host. Windows' own bsdtar writes ZIPs.
+  const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
   execFileSync(
-    "tar.exe",
+    NodePath.join(systemRoot, "System32", "tar.exe"),
     ["-a", "-cf", zip, "-C", NodePath.dirname(output), NodePath.basename(output)],
     {
       stdio: "inherit",

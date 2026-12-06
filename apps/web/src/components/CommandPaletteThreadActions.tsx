@@ -50,7 +50,22 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 // The palette has its own rows for these, and no inline title editor for rename.
-const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set(["rename", "project-settings"]);
+// Coding-only actions (branches, worktrees, paths, hand-off, guest sharing) are left out of Local Chat.
+const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set([
+  "rename",
+  "project-settings",
+  "new-thread-on-branch",
+  "turn-into-project",
+  "move-workspace",
+  "continue-elsewhere",
+  "copy-path",
+  "copy-branch",
+  "copy-thread-id",
+  "share-guest",
+  "auto-settle",
+  "auto-settle:enabled",
+  "auto-settle:disabled",
+]);
 
 const SHORTCUTS: Partial<Record<ThreadActionMenuId, KeybindingCommand>> = {
   settle: "thread.settle",

@@ -99,6 +99,12 @@ import * as ProviderHostPathWatcher from "./provider/ProviderHostPathWatcher.ts"
 import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrideSweep.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
+import * as LocalChatConfirm from "./localchat/LocalChatConfirm.ts";
+import * as LocalChatEvents from "./localchat/LocalChatEvents.ts";
+import * as LocalChatSecrets from "./localchat/LocalChatSecrets.ts";
+import * as LocalChatHttp from "./localchat/http/index.ts";
+import * as LocalChatMcp from "./localchat/mcp/index.ts";
+import { localChatDesktop, localChatVault } from "@t3tools/provider-core/server/localChatMode";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
@@ -938,6 +944,7 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerHttp.localChatLibraryRoute.pipe(
       Layer.provide(Layer.merge(ProjectionMaintenance.layer, ProjectionStoreV2.layer)),
     ),
+    LocalChatHttp.layer,
     ServerHttp.layerOtlpTracesProxyRoute,
     ServerHttp.layerDesktopReadinessProofRoute,
     ServerHttp.layerAssetRoute,
@@ -968,6 +975,8 @@ const layerMakeRoutes = Layer.mergeAll(
     Layer.provide(McpOAuth.layerMcpClientAuthenticator),
     Layer.provide(ProjectionStoreV2.layer),
   ),
+  // An encrypted workspace stays tool-free, so its tool server is never mounted.
+  localChatDesktop && !localChatVault ? LocalChatMcp.layer : Layer.empty,
   Layer.effectDiscard(
     process.env.LOCALCHAT_DESKTOP === "1" ? discardTemporary(undefined, false) : Effect.void,
   ).pipe(Layer.provide(ProjectionMaintenance.layer)),
@@ -1463,6 +1472,13 @@ const layerMakeServer = Layer.unwrap(
 
     return layerServerApplication.pipe(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
+      // One of each for the whole server, so API routes and the tool server share an event stream.
+      Layer.provideMerge(
+        Layer.mergeAll(
+          LocalChatConfirm.layer,
+          LocalChatSecrets.layer.pipe(Layer.provide(ServerSecretStore.layer)),
+        ).pipe(Layer.provideMerge(LocalChatEvents.layer)),
+      ),
       Layer.provideMerge(layerRuntimeServices),
       // One gateway for the sessions that route through it and the /mcp/up route that serves them.
       Layer.provideMerge(

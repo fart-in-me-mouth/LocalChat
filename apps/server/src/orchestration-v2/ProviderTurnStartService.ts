@@ -1,6 +1,8 @@
 import { localChatDesktop } from "@t3tools/provider-core/server/localChatMode";
 import * as SqlClient from "effect/sql/SqlClient";
 import { resolvePersonalContext } from "../persistence/LocalChatLibrary.ts";
+import { ingestTurnAttachments } from "../persistence/LocalChatSources.ts";
+import { resolveAttachmentPath } from "../attachmentStore.ts";
 import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/contracts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
@@ -430,6 +432,7 @@ export const layer: Layer.Layer<
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const serverConfig = yield* ServerConfig.ServerConfig;
     const projects = yield* ProjectService.ProjectService;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
@@ -878,10 +881,31 @@ export const layer: Layer.Layer<
         });
         return;
       }
+      // No LocalChat provider can open a file, so an attached document reaches it as indexed text.
+      const pinnedSourceIds =
+        localChatDesktop && Option.isSome(personalDb)
+          ? yield* ingestTurnAttachments(personalDb.value, {
+              thread: threadId,
+              attachments: providerMessage.attachments,
+              resolvePath: (attachment) =>
+                resolveAttachmentPath({
+                  attachmentsDir: serverConfig.attachmentsDir,
+                  attachment,
+                }),
+              fs: fileSystem,
+            }).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Could not index attached documents.", cause).pipe(
+                  Effect.as([] as ReadonlyArray<string>),
+                ),
+              ),
+            )
+          : [];
       const personalized =
         localChatDesktop && Option.isSome(personalDb)
           ? yield* Effect.result(
               resolvePersonalContext(personalDb.value, {
+                pinnedSourceIds,
                 thread: threadId,
                 project: projection.thread.projectId,
                 run: runId,

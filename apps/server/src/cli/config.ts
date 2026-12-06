@@ -392,6 +392,12 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const desktopBootstrapToken = bootstrap?.desktopBootstrapToken;
   const desktopBootstrapSecret = bootstrap?.desktopBootstrapSecret;
   const desktopReadinessSecret = bootstrap?.desktopReadinessSecret;
+  // A malformed key is dropped so the server falls back to its own file-protected key.
+  const localChatMasterKey =
+    bootstrap?.localChatMasterKey !== undefined &&
+    /^[0-9a-f]{64}$/.test(bootstrap.localChatMasterKey)
+      ? Redacted.make(bootstrap.localChatMasterKey)
+      : undefined;
   const shellEnvironmentPrepared = bootstrap?.shellEnvironmentPrepared;
   const desktopTelemetryFd = bootstrap?.desktopTelemetryFd;
   const desktopTelemetryControlFd = bootstrap?.desktopTelemetryControlFd;
@@ -550,6 +556,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     desktopBootstrapToken,
     ...(desktopBootstrapSecret === undefined ? {} : { desktopBootstrapSecret }),
     ...(desktopReadinessSecret === undefined ? {} : { desktopReadinessSecret }),
+    ...(localChatMasterKey === undefined ? {} : { localChatMasterKey }),
     ...(shellEnvironmentPrepared === undefined ? {} : { shellEnvironmentPrepared }),
     desktopTelemetryFd,
     desktopTelemetryControlFd,

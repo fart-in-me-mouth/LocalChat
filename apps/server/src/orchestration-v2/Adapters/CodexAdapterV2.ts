@@ -1,4 +1,4 @@
-import { localChatDesktop } from "@t3tools/provider-core/server/localChatMode";
+import { localChatDesktop, localChatVault } from "@t3tools/provider-core/server/localChatMode";
 import { pipe } from "effect/Function";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
@@ -1745,6 +1745,7 @@ export const CODEX_THREAD_CONFIG = {
 
 // request_secret can wait an hour; keep Codex's MCP timeout above that.
 const CODEX_T3_MCP_TOOL_TIMEOUT_SEC = 65 * 60;
+const CODEX_LOCAL_CHAT_MCP_SERVER = "localchat";
 const CODEX_T3_MCP_SERVER = "t3-code";
 // Holds T3 tools Codex must call directly, never from Code Mode. Calls arrive as
 // `t3-code-direct.<tool>`; t3McpToolPresentation.ts must keep resolving that form.
@@ -1771,7 +1772,7 @@ function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
     .map(([name]) => name);
 }
 
-function codexThreadRuntimeParams(input: {
+export function codexThreadRuntimeParams(input: {
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly stdioMcpServers?: ReadonlyArray<string>;
@@ -1784,6 +1785,8 @@ function codexThreadRuntimeParams(input: {
   readonly config: Readonly<Record<string, Schema.Json>>;
 } {
   if (localChatDesktop) {
+    const localChatSession =
+      input.mcpSession?.audience === "lc" && !localChatVault ? input.mcpSession : undefined;
     return {
       ...(input.runtimePolicy?.cwd == null ? {} : { cwd: input.runtimePolicy.cwd }),
       ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
@@ -1801,9 +1804,26 @@ function codexThreadRuntimeParams(input: {
         "features.js_repl": false,
         "tools.update_plan.enabled": false,
         "tools.apply_patch.enabled": false,
+        // Codex searches the web by default. A local conversation's text leaves the machine
+        // only through LocalChat's own search tool, which honors project-only chats.
+        web_search: "disabled",
         ...Object.fromEntries(
-          (input.stdioMcpServers ?? []).map((name) => [`mcp_servers.${name}.enabled`, false]),
+          (input.stdioMcpServers ?? [])
+            // Without a session, a server of the user's own that shares our name goes too.
+            .filter(
+              (name) => localChatSession === undefined || name !== CODEX_LOCAL_CHAT_MCP_SERVER,
+            )
+            .map((name) => [`mcp_servers.${name}.enabled`, false]),
         ),
+        ...(localChatSession === undefined
+          ? {}
+          : {
+              [`mcp_servers.${CODEX_LOCAL_CHAT_MCP_SERVER}`]: {
+                url: localChatSession.endpoint,
+                tool_timeout_sec: McpProviderSession.LOCAL_CHAT_MCP_TOOL_TIMEOUT_SECONDS,
+                http_headers: { Authorization: localChatSession.authorizationHeader },
+              },
+            }),
         developer_instructions:
           "You are a conversational assistant. Answer the user's question directly. Do not inspect local files or run commands.",
       },

@@ -34,6 +34,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "artifact",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -112,6 +113,8 @@ export type RightPanelSurface =
   | ThreadSurface
   /** A linked environment's thread, read through `viaEnvironmentId`; it has no thread here. */
   | LinkedThreadSurface
+  /** A LocalChat artifact (page, slides, code, image...) shown beside the chat that made it. */
+  | { id: `artifact:${string}`; kind: "artifact"; artifactId: string; title: string }
   /** A run opened on the Workflows page, titled as the run is for its tab. */
   | {
       id: `workflow-run:${string}`;
@@ -201,7 +204,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "artifact"
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
@@ -245,6 +255,8 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     target: { environmentId: string; runId: string; title: string },
   ) => void;
+  /** Shows a LocalChat artifact beside its chat; the user asked for it, so the panel opens. */
+  openArtifact: (ref: ScopedThreadRef, target: { artifactId: string; title: string }) => void;
   setPullRequestDetailTab: (
     ref: ScopedThreadRef,
     surfaceId: string,
@@ -291,7 +303,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "artifact"
     >,
   ) => void;
   setThreadPanelOpen: (
@@ -330,6 +349,7 @@ const singletonSurface = (
     | "thread"
     | "linked-thread"
     | "workflow-run"
+    | "artifact"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -1114,6 +1134,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               surfaces: [surface],
             };
           }),
+        ),
+      openArtifact: (ref, target) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => ({
+            ...upsertSurface(current, {
+              id: `artifact:${target.artifactId}`,
+              kind: "artifact",
+              ...target,
+            }),
+            isOpen: true,
+          })),
         ),
       setPullRequestDetailTab: (ref, surfaceId, detailTab) =>
         set((state) => {

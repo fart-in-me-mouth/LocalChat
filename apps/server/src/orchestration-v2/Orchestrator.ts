@@ -1,4 +1,5 @@
 import { localChatDesktop } from "@t3tools/provider-core/server/localChatMode";
+import { forkCrossesScope } from "../persistence/LocalChatLibrary.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import type {
   OrchestrationV2ThreadLinkMetadata,
@@ -17643,9 +17644,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : ["parentThreadId" in command ? command.parentThreadId : command.threadId];
       const blocked =
         Option.isNone(personalDb) ||
-        (yield* personalDb.value<{
-          id: string;
-        }>`SELECT t.thread_id AS id FROM orchestration_v2_projection_threads t LEFT JOIN lc_projects p ON p.id=t.project_id WHERE t.thread_id IN(${ids[0]},${ids[1] ?? ids[0]}) AND (p.isolated=1 OR EXISTS(SELECT 1 FROM lc_temporary tmp WHERE tmp.thread_id=t.thread_id)) LIMIT 1`.pipe(
+        (yield* (
+          command.type === "thread.fork"
+            ? // A variant of an isolated chat stays in its scope, so that fork alone is allowed.
+              forkCrossesScope(personalDb.value, command.sourceThreadId, command.targetThreadId)
+            : personalDb.value<{
+                id: string;
+              }>`SELECT t.thread_id AS id FROM orchestration_v2_projection_threads t JOIN lc_thread_scope ts ON ts.thread_id=t.thread_id LEFT JOIN lc_projects p ON p.id=ts.scope WHERE t.thread_id IN(${ids[0]},${ids[1] ?? ids[0]}) AND (p.isolated=1 OR EXISTS(SELECT 1 FROM lc_temporary tmp WHERE tmp.thread_id=t.thread_id)) LIMIT 1`.pipe(
+                Effect.map((rows) => rows.length > 0),
+              )
+        ).pipe(
           Effect.mapError(
             (cause) =>
               new OrchestratorDispatchError({
@@ -17654,7 +17662,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 cause,
               }),
           ),
-        )).length > 0;
+        ));
       if (blocked)
         return yield* new OrchestratorCommandRejectedError({
           commandId: command.commandId,

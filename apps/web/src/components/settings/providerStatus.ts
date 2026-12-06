@@ -73,7 +73,7 @@ export function getProviderSummary(
       headline: resolve(msg({ context: "provider status" })`Disabled`),
       detail:
         provider.message ??
-        resolve(msg("This provider is installed but disabled for new sessions in T3 Code.")),
+        resolve(msg("This provider is installed but disabled for new chats in Local Chat.")),
     };
   }
   if (!provider.installed) {
@@ -86,8 +86,8 @@ export function getProviderSummary(
     const authLabel = providerAuthLabel(provider.auth, resolve);
     return {
       headline: authLabel
-        ? resolve(msg`Not authenticated · ${{ method: authLabel }}`)
-        : resolve(msg("Not authenticated")),
+        ? resolve(msg`Not signed in · ${{ method: authLabel }}`)
+        : resolve(msg("Not signed in")),
       detail: provider.message ?? null,
     };
   }
@@ -115,8 +115,8 @@ export function getProviderSummary(
     const authLabel = providerAuthLabel(provider.auth, resolve);
     return {
       headline: authLabel
-        ? resolve(msg`Authenticated · ${{ method: authLabel }}`)
-        : resolve(msg("Authenticated")),
+        ? resolve(msg`Signed in · ${{ method: authLabel }}`)
+        : resolve(msg("Signed in")),
       detail: provider.message ?? null,
     };
   }

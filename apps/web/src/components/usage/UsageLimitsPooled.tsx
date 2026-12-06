@@ -703,7 +703,7 @@ export function UsageLimitsPooled({
       externalLinks.length === 0 &&
       quotaSources.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          <T>No provider on the selected environments reports subscription limits.</T>
+          <T>No account reports subscription limits.</T>
         </p>
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>

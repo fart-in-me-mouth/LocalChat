@@ -57,6 +57,7 @@ import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import { localChatDesktop, localChatVault } from "@t3tools/provider-core/server/localChatMode";
 import {
   EMPTY_MCP_PROVIDER_SESSION_TOOLS,
   type McpProviderSessionTools,
@@ -751,6 +752,44 @@ export const layerWithOptions = (
           : mcpPrepareLock.withLock(
               threadId,
               Effect.gen(function* () {
+                // LocalChat sessions reach only its own tool server: no T3 tools, none of the
+                // user's servers and no gateway. An encrypted workspace has no tools at all.
+                if (localChatDesktop) {
+                  if (localChatVault) {
+                    yield* mcpSessions.clear(threadId);
+                    return { mcpCredentialId: undefined, issued: false };
+                  }
+                  const existing = yield* mcpSessions.read(threadId);
+                  if (existing !== undefined) {
+                    reserveMcpCredential(threadId, existing.providerSessionId);
+                    const resolved = yield* mcpSessionRegistry
+                      .resolve(existing.authorizationHeader.replace(/^Bearer\s+/, ""))
+                      .pipe(
+                        Effect.onInterrupt(() =>
+                          Effect.sync(() =>
+                            dropMcpCredentialReservation(threadId, existing.providerSessionId),
+                          ),
+                        ),
+                      );
+                    if (
+                      resolved !== undefined &&
+                      resolved.audience === "lc" &&
+                      resolved.thread.threadId === threadId &&
+                      resolved.thread.providerInstanceId === providerInstanceId
+                    )
+                      return { mcpCredentialId: existing.providerSessionId, issued: false };
+                    dropMcpCredentialReservation(threadId, existing.providerSessionId);
+                  }
+                  yield* mcpSessionRegistry.revokeThread(threadId);
+                  const credential = yield* mcpSessionRegistry.issue({
+                    threadId,
+                    providerInstanceId,
+                    audience: "lc",
+                  });
+                  yield* mcpSessions.set(credential.config);
+                  reserveMcpCredential(threadId, credential.config.providerSessionId);
+                  return { mcpCredentialId: credential.config.providerSessionId, issued: true };
+                }
                 // Live providers build MCP clients once; reuse credentials across workspace handoffs.
                 const {
                   browser: browserToolsAvailable,

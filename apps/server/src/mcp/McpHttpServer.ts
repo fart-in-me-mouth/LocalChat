@@ -121,7 +121,8 @@ import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
-import { MCP_HTTP_PATH } from "../httpCors.ts";
+import { LOCAL_CHAT_MCP_HTTP_PATH, MCP_HTTP_PATH } from "../httpCors.ts";
+import { localChatDesktop, localChatVault } from "@t3tools/provider-core/server/localChatMode";
 import { requestUrl } from "../requestUrl.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
@@ -369,11 +370,13 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   ) {
     const authorization = request.headers.authorization;
     const token = parseBearerToken(request) ?? "";
-    const invocation =
+    const resolved =
       (yield* registry.resolve(token)) ??
       (Option.isSome(clients) && token.length > 0
         ? yield* clients.value.authenticate(request)
         : undefined);
+    // A LocalChat token opens only `/mcp/lc`, so no T3 tool is ever within its reach.
+    const invocation = resolved?.audience === "lc" ? undefined : resolved;
     if (!invocation) {
       yield* Effect.logWarning("rejected MCP request with an unusable credential", {
         reason:
@@ -423,7 +426,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   return Effect.fnUntraced(function* (httpEffect) {
     const request = yield* HttpServerRequest.HttpServerRequest;
     // The transport allows no browser Origin; refuse it before credentials, as the MCP spec requires.
-    if (request.headers.origin !== undefined) return HttpServerResponse.empty({ status: 403 });
+    // LocalChat mode serves no T3 tool to anyone, whatever credential is presented.
+    if (request.headers.origin !== undefined || localChatDesktop)
+      return HttpServerResponse.empty({ status: 403 });
     const admitted = yield* authenticateRequest(request);
     if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
     if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
@@ -1637,6 +1642,47 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     allowSessionTermination: true,
     registrations,
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
+
+const layerLocalChatAuthMiddleware = HttpRouter.middleware<{
+  provides: McpInvocationContext.McpInvocationContext;
+}>()(
+  Effect.gen(function* () {
+    const registry = yield* McpSessionRegistry.McpSessionRegistry;
+    return Effect.fnUntraced(function* (httpEffect) {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      // An encrypted workspace has no tools at all, whatever credential a provider was handed.
+      if (request.headers.origin !== undefined || localChatVault)
+        return HttpServerResponse.empty({ status: 403 });
+      const token = parseBearerToken(request) ?? "";
+      const scope = yield* registry.resolve(token);
+      if (scope?.audience !== "lc")
+        return unauthorized({ request, presentedToken: token.length > 0, offerOAuth: false });
+      if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
+      return yield* httpEffect.pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.map(normalizeMcpHttpResponse),
+      );
+    }) satisfies McpAuthMiddleware;
+  }),
+).layer;
+
+/**
+ * LocalChat's tool server. It is a second server rather than a filtered view of the first, so a
+ * T3 tool cannot be listed or called here by mistake: `Layer.fresh` keeps the two `McpServer`
+ * registries apart, which sharing one memoized layer would merge. Every tool is listed directly,
+ * since providers that cannot defer tools read this list once.
+ */
+export const layerLocalChat = <RA, RE, RR>(registrations: Layer.Layer<RA, RE, RR>) =>
+  Layer.fresh(
+    McpServer.layerHttp({
+      name: "LocalChat",
+      version: packageJson.version,
+      path: LOCAL_CHAT_MCP_HTTP_PATH,
+      protocols: mcpProtocols,
+      allowSessionTermination: true,
+      registrations,
+    }).pipe(Layer.provide(layerLocalChatAuthMiddleware)),
+  );
 
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(

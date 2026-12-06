@@ -143,6 +143,12 @@ import Migration0129 from "./Migrations/129_PendingSettleScripts.ts";
 import Migration0130 from "./Migrations/130_CleanMessageSearchIndex.ts";
 import Migration0131 from "./Migrations/131_WorkflowRunResultPreviews.ts";
 
+import Migration0142 from "./Migrations/142_LocalChatVariantGroups.ts";
+import Migration0141 from "./Migrations/141_LocalChatProjectHome.ts";
+import Migration0140 from "./Migrations/140_LocalChatArtifacts.ts";
+import Migration0139 from "./Migrations/139_LocalChatSources.ts";
+import Migration0138 from "./Migrations/138_LocalChatPlugins.ts";
+import Migration0137 from "./Migrations/137_LocalChatThreadScope.ts";
 import Migration0136 from "./Migrations/136_VaultTransfers.ts";
 import Migration0135 from "./Migrations/135_LocalChatHistoryRevocation.ts";
 import Migration0134 from "./Migrations/134_LocalChatVariants.ts";
@@ -287,6 +293,12 @@ const migrationEntries = [
   [134, "LocalChatVariants", Migration0134],
   [135, "LocalChatHistoryRevocation", Migration0135],
   [136, "VaultTransfers", Migration0136],
+  [137, "LocalChatThreadScope", Migration0137],
+  [138, "LocalChatPlugins", Migration0138],
+  [139, "LocalChatSources", Migration0139],
+  [140, "LocalChatArtifacts", Migration0140],
+  [141, "LocalChatProjectHome", Migration0141],
+  [142, "LocalChatVariantGroups", Migration0142],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

@@ -10,7 +10,6 @@ import { requestCustomSnooze } from "../CustomSnoozeDialog";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
-import { useDraggable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
@@ -22,7 +21,6 @@ import {
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
-import { type EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
 import {
   formatWorkingDurationLabel,
   resolveThreadProviderStack,
@@ -49,6 +47,7 @@ import {
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
+  EllipsisIcon,
   FolderGit2Icon,
   GitBranchIcon,
   MessageCircleQuestionIcon,
@@ -126,12 +125,10 @@ import {
   terminalStatusFromRunningIds,
   type TerminalStatusIndicator,
   useLinkedThreadPullRequestWithSupport,
-  ThreadSearchPullRequestNumber,
 } from "../ThreadStatusIndicators";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { useThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
-import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
@@ -490,7 +487,7 @@ function SnoozeMenuButton(props: {
             render={
               <button
                 type="button"
-                aria-label={gt`Snooze thread`}
+                aria-label={gt`Snooze chat`}
                 onClick={(event) => event.stopPropagation()}
                 onDoubleClick={(event) => event.stopPropagation()}
                 className="inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -500,7 +497,7 @@ function SnoozeMenuButton(props: {
         }
         label={
           <>
-            <T>Snooze thread</T>
+            <T>Snooze chat</T>
           </>
         }
       >
@@ -667,7 +664,7 @@ type SidebarThreadRowProps = {
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
-  variant: "card" | "slim" | "folder" | "folder-multiline";
+  variant: "card" | "slim" | "folder" | "folder-multiline" | "chat";
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
   variantAction: SidebarSweepAction;
@@ -757,7 +754,7 @@ function ThreadRenameInput(props: {
       autoFocus
       value={props.title}
       dir="auto"
-      aria-label={gt`Thread title`}
+      aria-label={gt`Chat title`}
       onChange={(event) => props.onTitleChange(event.target.value)}
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={handleKeyDown}
@@ -792,7 +789,7 @@ const NO_INTENT_PREFETCH = {
   onPointerDown: undefined,
 } as const;
 
-export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
+const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
   const gt = useGT();
   const messages = useMessages();
   const {
@@ -1240,10 +1237,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : (
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
+      style={variant === "chat" ? { fontSize: 13.5 } : undefined}
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
-        shouldRecede ? "font-normal" : "font-medium",
+        shouldRecede || variant === "chat" ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
           : variant !== "slim"
@@ -1385,14 +1383,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         render={
           <button
             type="button"
-            aria-label={gt`Unpin thread`}
+            aria-label={gt`Unpin chat`}
             onClick={handleUnpinClick}
             className="group/unpin inline-flex cursor-pointer items-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
         }
         label={
           <>
-            <T>Unpin thread</T>
+            <T>Unpin chat</T>
           </>
         }
       >
@@ -1739,7 +1737,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
-    const inFolder = variant === "folder" || multiline;
+    const isChat = variant === "chat";
+    const inFolder = variant === "folder" || multiline || isChat;
+    const chatInProject = isChat && props.navigationParent?.startsWith("folder:") === true;
+    const chatStatus =
+      topStatus !== null && topStatus.icon !== "woke" && topStatus.icon !== "done"
+        ? topStatus
+        : null;
+    const chatShowsDot = chatStatus !== null || (topStatus?.icon === "done" && !props.isActive);
     return (
       <li
         data-thread-item={threadKey}
@@ -1753,7 +1758,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       >
         <ThreadHoverCardTrigger
           card={detailsTooltip}
-          disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
+          disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview || isChat}
           render={
             <div
               ref={rowRef}
@@ -1769,9 +1774,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 rowSurfaceClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                  : isChat
+                    ? "flex h-8 items-center gap-2 rounded-lg px-2.5"
+                    : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                inFolder && "ps-9",
+                inFolder && !isChat && "ps-9",
+                chatInProject && "ps-8",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1805,16 +1813,53 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {draftIndicator}
             {title}
             {multiline ? titleLineItems : null}
-            {pinIndicator}
-            {hostPressureIcon}
-            {multiline || !shows("terminals") ? null : terminalStatusIcon}
-            {multiline || !shows("issues") ? null : issueBadge}
+            {isChat ? null : pinIndicator}
+            {isChat ? null : hostPressureIcon}
+            {multiline || isChat || !shows("terminals") ? null : terminalStatusIcon}
+            {multiline || isChat || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {sortable?.isDragging ? (
+            {isChat && !sortable?.isDragging && props.sweepAction === null ? (
+              <span className="relative ml-auto flex size-6 shrink-0 items-center justify-center">
+                {chatShowsDot ? (
+                  <span
+                    role="status"
+                    className="flex items-center justify-center group-focus-within/sidebar-row:hidden group-hover/sidebar-row:hidden pointer-coarse:hidden"
+                  >
+                    {chatStatus !== null ? (
+                      <TopStatusIcon
+                        icon={chatStatus.icon}
+                        className={cn("size-3.5", chatStatus.className)}
+                      />
+                    ) : (
+                      <span className="size-1.5 rounded-full bg-success" />
+                    )}
+                    <span className="sr-only">{(chatStatus ?? topStatus)?.label}</span>
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  aria-label={gt`Chat options`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    onContextMenu(
+                      threadRef,
+                      { x: rect.left, y: rect.bottom + 4 },
+                      contextMenuSourceOf(event),
+                    );
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  className="hidden size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:flex focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-hover/sidebar-row:flex pointer-coarse:flex"
+                >
+                  <EllipsisIcon aria-hidden className="size-4" />
+                </button>
+              </span>
+            ) : sortable?.isDragging ? (
               dragDestination
             ) : (
               <span
@@ -1898,7 +1943,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   !props.snoozeSupported ? null : (
                     <button
                       type="button"
-                      aria-label={gt`Wake thread now`}
+                      aria-label={gt`Wake chat now`}
                       onClick={handleUnsnoozeClick}
                       onPointerDown={handleActionPointerDown}
                       className={cn(
@@ -1917,7 +1962,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     render={
                       <button
                         type="button"
-                        aria-label={gt`Un-settle thread`}
+                        aria-label={gt`Un-settle chat`}
                         onClick={handleUnsettleClick}
                         onPointerDown={handleActionPointerDown}
                         className={cn(
@@ -1928,7 +1973,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     }
                     label={
                       <>
-                        <T>Un-settle thread</T>
+                        <T>Un-settle chat</T>
                       </>
                     }
                   >
@@ -1958,7 +2003,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         render={
                           <button
                             type="button"
-                            aria-label={gt`Settle thread`}
+                            aria-label={gt`Settle chat`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
                             className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground"
@@ -1966,7 +2011,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         }
                         label={
                           <>
-                            <T>Settle thread</T>
+                            <T>Settle chat</T>
                           </>
                         }
                       >
@@ -2130,7 +2175,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         render={
                           <button
                             type="button"
-                            aria-label={gt`Settle thread`}
+                            aria-label={gt`Settle chat`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
                             className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -2138,7 +2183,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         }
                         label={
                           <>
-                            <T>Settle thread</T>
+                            <T>Settle chat</T>
                           </>
                         }
                       >
@@ -2170,234 +2215,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           )}
           {metaLine}
         </div>
-      </ThreadHoverCardTrigger>
-    </li>
-  );
-});
-
-const scrollHighlightedResultIntoView = (node: HTMLLIElement | null) => {
-  node?.scrollIntoView({ block: "nearest" });
-};
-
-export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props: {
-  isSettled: boolean;
-  thread: SidebarThreadSummary;
-  project: EnvironmentProject | null;
-  projectIconFallbacks?: ReadonlyArray<EnvironmentProject> | undefined;
-  projectDisplayName: string | null;
-  environmentLabel: string | null;
-  environmentMachine: EnvironmentMachineKind;
-  providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
-  isHighlighted: boolean;
-  scrollIntoView: boolean;
-  isRouteActive: boolean;
-  resultId: string;
-  searchMatch: EnvironmentThreadSearchMatch | null;
-  searchQuery: string;
-  /** The query `searchMatch` was found for, which lags `searchQuery` while a search runs. */
-  searchMatchQuery?: string;
-  onHighlight: () => void;
-  onSelect: () => void;
-  onContextMenu: (
-    threadRef: ScopedThreadRef,
-    position: { x: number; y: number },
-    source: ContextMenuSource,
-  ) => void;
-  onFileDropThreads: (threadRef: ScopedThreadRef, files: File[]) => void;
-}) {
-  const messages = useMessages();
-  const thread =
-    useThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ?? props.thread;
-  const accessibility = resolveSidebarRowAccessibility({
-    title: thread.title,
-    statusLabel: null,
-    projectDisplayName: props.projectDisplayName,
-    isActive: props.isRouteActive,
-  });
-  const threadRef = scopeThreadRef(thread.environmentId, thread.id);
-  // Results only drag out as chat context; the row keeps its own listbox attributes.
-  const { listeners: dragListeners, setNodeRef: setDragNodeRef } = useDraggable({
-    id: scopedThreadKey(threadRef),
-  });
-  const { leaseLiveStatus, rowRef: leaseRowRef } = useSidebarRowSubscriptionLease(
-    props.isHighlighted || props.isRouteActive,
-  );
-  const isRegeneratingTitle = thread.titleRegeneration != null;
-  const rowRef = (row: HTMLElement | null) => {
-    setDragNodeRef(row);
-    return leaseRowRef(row);
-  };
-  const gitCwd = thread.worktreePath ?? props.project?.workspaceRoot ?? null;
-  const branchTarget =
-    leaseLiveStatus && (thread.branch != null || thread.worktreePath !== null) && gitCwd !== null
-      ? { environmentId: thread.environmentId, cwd: gitCwd }
-      : null;
-  const gitStatus = useEnvironmentQuery(
-    branchTarget === null
-      ? null
-      : vcsEnvironment.branch({
-          environmentId: branchTarget.environmentId,
-          input: { cwd: branchTarget.cwd },
-        }),
-  );
-  useAtomMount(vcsBranchRevalidation(branchTarget));
-  const visibleGitStatus = useRetainedValue(
-    JSON.stringify([thread.environmentId, gitCwd]),
-    gitStatus.data,
-  );
-  const checkoutThread = withoutRemovedCheckout(thread, visibleGitStatus, props.project);
-  const projectIconFallbacks = props.projectIconFallbacks ?? [];
-  const branchMismatch = resolveLocalCheckoutBranchMismatch({
-    effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
-    activeWorktreePath: thread.worktreePath,
-    activeThreadBranch: thread.branch,
-    currentGitBranch: visibleGitStatus?.refName ?? null,
-  });
-  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
-  const showInstanceBadge =
-    providerEntry !== null &&
-    shouldShowInstanceBadge(providerEntry, props.providerEntryByInstanceId.values());
-  const selectedModel = providerEntry?.models.find(
-    (model) => model.slug === thread.modelSelection.model,
-  );
-  const modelLabel = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
-    : thread.modelSelection.model;
-  const runningTerminalIds = useThreadRunningTerminalIds({
-    environmentId: thread.environmentId,
-    threadId: thread.id,
-  });
-  const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds, messages);
-  const [isFileDragOver, setIsFileDragOver] = useState(false);
-  const onFileDropThreads = props.onFileDropThreads;
-  const fileDropHandlers = makeWorkspaceFileDropHandlers({
-    setDragActive: (active) => setFileDragActive(setIsFileDragOver, active),
-    addFiles: (files) => {
-      onFileDropThreads(threadRef, files);
-    },
-    addFolders: () => {},
-  });
-  return (
-    <li
-      ref={props.scrollIntoView ? scrollHighlightedResultIntoView : undefined}
-      role="presentation"
-      className="list-none"
-      {...fileDropHandlers}
-    >
-      <ThreadHoverCardTrigger
-        card={
-          <SidebarThreadTooltip
-            thread={checkoutThread}
-            project={props.project}
-            projectIconFallbacks={projectIconFallbacks}
-            projectDisplayName={props.projectDisplayName}
-            environmentLabel={props.environmentLabel}
-            environmentMachine={props.environmentMachine}
-            providerEntry={providerEntry}
-            providerEntryByInstanceId={props.providerEntryByInstanceId}
-            showInstanceBadge={showInstanceBadge}
-            modelInstanceId={modelInstanceId}
-            modelLabel={modelLabel}
-            branchMismatch={branchMismatch}
-            terminalStatus={terminalStatus}
-            terminalProcessCount={runningTerminalIds.length}
-          />
-        }
-        render={
-          <button
-            ref={rowRef}
-            id={props.resultId}
-            type="button"
-            role="option"
-            tabIndex={-1}
-            aria-selected={props.isHighlighted}
-            aria-current={accessibility.current}
-            aria-describedby={`${props.resultId}-pr`}
-            aria-label={accessibility.label}
-            {...dragListeners}
-            onMouseMove={props.onHighlight}
-            // Focus stays in the search box, as for Enter. A focused result would lose focus as
-            // the results close, and its recovery scrolls the list away from the opened thread.
-            // dnd-kit ignores a prevented press, so the drag listener runs first.
-            onPointerDown={(event) => {
-              dragListeners?.onPointerDown?.(event);
-              event.preventDefault();
-            }}
-            onClick={props.onSelect}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              props.onContextMenu(
-                threadRef,
-                { x: event.clientX, y: event.clientY },
-                contextMenuSourceOf(event),
-              );
-            }}
-            className={cn(
-              "group/sidebar-row group/v2-row flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1 text-left text-sm outline-none",
-              props.isHighlighted || props.isRouteActive
-                ? "bg-sidebar-row-active text-sidebar-foreground"
-                : "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
-              isFileDragOver && "ring-1 ring-inset ring-primary/70",
-              isFileDragOver && !props.isRouteActive && "bg-sidebar-row-hover",
-            )}
-          />
-        }
-      >
-        {props.project ? (
-          <ProjectFavicon
-            project={props.project}
-            fallbackProjects={projectIconFallbacks}
-            className={cn(
-              "size-4 shrink-0 transition-opacity",
-              props.isSettled &&
-                !props.isRouteActive &&
-                !props.isHighlighted &&
-                "opacity-40 grayscale group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
-            )}
-          />
-        ) : null}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-2.5">
-            <span
-              ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
-              className={cn(
-                "min-w-0 flex-1 truncate",
-                props.isSettled ? "font-normal" : "font-medium",
-                isRegeneratingTitle
-                  ? "relative text-muted-foreground"
-                  : props.isSettled && !props.isHighlighted && !props.isRouteActive
-                    ? "text-secondary-label/70 group-hover/sidebar-row:text-foreground"
-                    : "text-foreground",
-              )}
-            >
-              {thread.title}
-              {isRegeneratingTitle ? (
-                <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
-              ) : null}
-            </span>
-            <span id={`${props.resultId}-pr`} className="contents">
-              <ThreadSearchPullRequestNumber
-                thread={thread}
-                query={props.searchQuery}
-                enabled={leaseLiveStatus}
-                settled={props.isSettled}
-              />
-            </span>
-            <span className="min-w-8 shrink-0 text-right text-xs text-muted-foreground/55 tabular-nums">
-              <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
-            </span>
-          </span>
-          {props.searchMatch ? (
-            <ThreadSearchMatchExcerpt
-              match={{
-                source: props.searchMatch.source,
-                snippet: props.searchMatch.snippet,
-                query: props.searchMatchQuery ?? props.searchQuery,
-              }}
-            />
-          ) : null}
-        </span>
       </ThreadHoverCardTrigger>
     </li>
   );

@@ -46,6 +46,12 @@ export const EMPTY_MCP_PROVIDER_SESSION_TOOLS: McpProviderSessionTools = {
   fingerprint: "",
 };
 
+/** A confirm card waits two minutes for the user, so a LocalChat tool call must be allowed longer. */
+export const LOCAL_CHAT_MCP_TOOL_TIMEOUT_SECONDS = 180;
+
+/** `lc` is LocalChat's own tool server at `/mcp/lc`; `t3` is the T3 Code server at `/mcp`. */
+export type McpProviderSessionAudience = "t3" | "lc";
+
 export interface McpProviderSessionConfig {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -53,6 +59,8 @@ export interface McpProviderSessionConfig {
   readonly providerInstanceId: ProviderInstanceId;
   readonly endpoint: string;
   readonly authorizationHeader: string;
+  /** Unset is `t3`. */
+  readonly audience?: McpProviderSessionAudience;
   /** Omit preview_* instructions when the user withholds agent browser access. */
   readonly browserToolsAvailable: boolean;
   readonly capabilities?: ReadonlySet<string>;

@@ -37,27 +37,10 @@ describe("buildThreadActionMenuItems", () => {
         isSettled: reversed,
         isSnoozed: reversed,
       });
+      // Settle, snooze and auto-settle are coding-triage actions Local Chat leaves out of the menu.
       const expected = reversed
-        ? [
-            "unpin",
-            "unsettle",
-            "unsnooze",
-            "rename",
-            "regenerate-title",
-            "auto-settle",
-            "archive",
-            "delete",
-          ]
-        : [
-            "pin",
-            "settle",
-            "snooze",
-            "rename",
-            "regenerate-title",
-            "auto-settle",
-            "archive",
-            "delete",
-          ];
+        ? ["unpin", "rename", "regenerate-title", "archive", "delete"]
+        : ["pin", "rename", "regenerate-title", "archive", "delete"];
       expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(expected);
       expect(
         items.find((item) => item.id === "snooze")?.children?.every((child) => child.disabled) ??
@@ -66,7 +49,7 @@ describe("buildThreadActionMenuItems", () => {
     },
   );
 
-  it("disables archive, moving and turning into a project while the thread is running", () => {
+  it("disables archive while the chat is running and omits repository-only actions", () => {
     const items = buildThreadActionMenuItems({
       ...baseState,
       isRunning: true,
@@ -74,7 +57,17 @@ describe("buildThreadActionMenuItems", () => {
       canContinueElsewhere: true,
     });
     expect(items.find((item) => item.id === "archive")?.disabled).toBe(true);
-    expect(items.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
-    expect(items.find((item) => item.id === "continue-elsewhere")?.disabled).toBe(true);
+    const ids = items.map((item) => item.id);
+    for (const hidden of [
+      "turn-into-project",
+      "continue-elsewhere",
+      "settle",
+      "snooze",
+      "auto-settle",
+      "project-settings",
+      "move-workspace",
+    ]) {
+      expect(ids).not.toContain(hidden);
+    }
   });
 });

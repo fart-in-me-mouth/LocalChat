@@ -1,5 +1,6 @@
 import { Toolbar } from "@base-ui/react/toolbar";
-import { type ProviderInstanceId } from "@t3tools/contracts";
+import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
+import { PROVIDER_DISPLAY_NAMES, type ProviderInstanceId } from "@t3tools/contracts";
 import { memo, type Dispatch, type SetStateAction, useLayoutEffect, useRef, useState } from "react";
 import { msg, T, useMessages } from "gt-react";
 import { StarIcon } from "lucide-react";
@@ -13,11 +14,18 @@ import {
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 
+/** The account name people know (ChatGPT, Gemini) instead of the agent's name, unless they renamed the instance. */
+function accountDisplayName(entry: ProviderInstanceEntry): string {
+  const kindName = PROVIDER_DISPLAY_NAMES[entry.driverKind];
+  if (entry.displayName !== kindName) return entry.displayName;
+  return getProviderClient(entry.driverKind)?.label ?? entry.displayName;
+}
+
 function describeUnavailableInstance(
   entry: ProviderInstanceEntry,
   resolve: MessageResolver,
 ): string {
-  const label = entry.displayName;
+  const label = accountDisplayName(entry);
   // An unavailable instance (a driver this build lacks or the policy leaves out) says why instead.
   if ((!entry.enabled && entry.isAvailable) || entry.status === "disabled") {
     return resolve(msg`${{ label }}: Disabled in settings.`);
@@ -68,8 +76,8 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   const tooltip = isUnavailable
     ? describeUnavailableInstance(props.entry, props.messageResolver)
     : isContextDisabled
-      ? (props.getDisabledInstanceTooltip?.(props.entry) ?? props.entry.displayName)
-      : props.entry.displayName;
+      ? (props.getDisabledInstanceTooltip?.(props.entry) ?? accountDisplayName(props.entry))
+      : accountDisplayName(props.entry);
 
   const button = (
     <Toolbar.Button
@@ -95,7 +103,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
       focusableWhenDisabled={!isDisabled}
       aria-pressed={props.selected}
       type="button"
-      aria-label={isUnavailable || isContextDisabled ? tooltip : props.entry.displayName}
+      aria-label={tooltip}
     >
       <ProviderInstanceIcon
         driverKind={props.entry.driverKind}

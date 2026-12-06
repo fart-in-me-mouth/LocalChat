@@ -16,6 +16,7 @@ import {
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts";
 import {
+  AtSignIcon,
   BlocksIcon,
   FolderIcon,
   MessagesSquareIcon,
@@ -24,6 +25,7 @@ import {
   UserRoundIcon,
   type LucideIcon,
 } from "lucide-react";
+import type { MentionItem } from "~/localchat/chat/mentions";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -39,6 +41,7 @@ import { ComposerBanner } from "./ComposerBanner";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
 export type ComposerCommandItem =
+  | MentionItem
   | {
       id: string;
       type: "path";
@@ -337,6 +340,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           kind={props.item.pathKind}
           theme={props.resolvedTheme}
         />
+      ) : null}
+      {props.item.type === "mention" ? (
+        <AtSignIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />

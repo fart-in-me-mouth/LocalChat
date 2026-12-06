@@ -1,4 +1,4 @@
-import { localChatDesktop } from "./localChatMode.ts";
+import { localChatDesktop, localChatVault } from "./localChatMode.ts";
 // @effect-diagnostics nodeBuiltinImport:off -- Pure synchronous hashing keeps page matching bounded without a runtime dependency.
 import * as NodeCrypto from "node:crypto";
 import type { ProviderApprovalPushHooks, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
@@ -285,7 +285,8 @@ const make = Effect.gen(function* () {
     });
   return McpProviderSessions.of({
     set: Effect.fn("McpProviderSessions.set")(function* (config) {
-      if (localChatDesktop) return;
+      // LocalChat keeps only its own tool session, and an encrypted workspace keeps none.
+      if (localChatDesktop && (config.audience !== "lc" || localChatVault)) return;
       const current = yield* Ref.get(sessions);
       if (current.get(config.threadId)?.providerSessionId !== config.providerSessionId) {
         yield* Ref.update(htmlRenders, (kept) => {

@@ -1,3 +1,4 @@
+import { useMentionItems } from "~/localchat/chat/mentions";
 import { useGT, useMessages } from "gt-react";
 import {
   legacyThreadPullRequestKey,
@@ -110,6 +111,18 @@ export function useComposerMenuItems({
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const mentionItems = useMentionItems(
+    activeThreadId,
+    composerTrigger?.kind === "path" ? composerTrigger.query : null,
+    {
+      mode: gt`Mode`,
+      source: gt`Source`,
+      artifact: gt`Artifact`,
+      pluginReady: gt`Plugin · Ready`,
+      pluginSetup: gt`Plugin · Set up in Plugins first`,
+      pluginOff: gt`Plugin · Turned off`,
+    },
+  );
   // Thread mentions rank by recency as of when the composer mounted.
   const [now] = useState(() => Date.now());
   const composerTriggerKind = composerTrigger?.kind ?? null;
@@ -214,6 +227,7 @@ export function useComposerMenuItems({
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
       return [
+        ...mentionItems,
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,

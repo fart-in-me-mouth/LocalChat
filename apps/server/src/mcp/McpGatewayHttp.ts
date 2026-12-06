@@ -2,6 +2,7 @@
 // Only the bytes pass through, never T3's schemas, so foreign payloads and SSE reach the agent
 // as the upstream sent them. The session's T3 bearer stops here; the upstream's own token is
 // added here and goes nowhere else.
+import { localChatDesktop } from "@t3tools/provider-core/server/localChatMode";
 import { mcpServerVariableRecord, type ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -115,7 +116,9 @@ const makeHandler = Effect.gen(function* () {
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     // The transport allows no browser Origin; refuse it before credentials, as the MCP spec requires.
-    if (request.headers.origin !== undefined) return HttpServerResponse.empty({ status: 403 });
+    // LocalChat routes nothing to a user's servers: its plugins go through its own tool server.
+    if (request.headers.origin !== undefined || localChatDesktop)
+      return HttpServerResponse.empty({ status: 403 });
     const url = requestUrl(request);
     if (Option.isNone(url)) return HttpServerResponse.empty({ status: 400 });
     const name = url.value.pathname.slice(McpGateway.MCP_GATEWAY_PATH_PREFIX.length);

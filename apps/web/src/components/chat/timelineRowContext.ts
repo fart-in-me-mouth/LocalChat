@@ -46,6 +46,21 @@ export interface TurnItemSource {
   }) => Atom.Atom<AsyncResult.AsyncResult<CommandOutputView, unknown>>;
 }
 
+/** The last finished answer and the question it answers. */
+export interface RegenerateTarget {
+  readonly assistantMessageId: MessageId;
+  readonly userMessageId: MessageId;
+  readonly turnCount: number;
+  readonly text: string;
+  readonly hasAttachments: boolean;
+  readonly run: (input: {
+    readonly turnCount: number;
+    readonly messageId: MessageId;
+    readonly text: string;
+    readonly hasAttachments: boolean;
+  }) => void;
+}
+
 export interface TimelineRowSharedState {
   pendingApprovals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
   respondingRequestIds: ReadonlyArray<RuntimeRequestId>;
@@ -93,6 +108,8 @@ export interface TimelineRowSharedState {
   onForkFromRun:
     | ((input: { readonly sourceThreadId: ThreadId; readonly runId: RunId }) => Promise<void>)
     | undefined;
+  /** Unset where the last answer cannot be regenerated. */
+  regenerate: RegenerateTarget | undefined;
   onToggleTurnFold: (runId: RunId) => void;
   onToggleAttemptFold: (attemptId: RunAttemptId) => void;
   onFileOpen: (attachment: ChatFileAttachment) => void;

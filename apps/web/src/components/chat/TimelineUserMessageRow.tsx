@@ -34,6 +34,8 @@ import {
   isVideoAttachment,
 } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
+import { EditMessageButton } from "~/localchat/chat/turnActions";
+import { VariantSwitcher } from "~/localchat/chat/variants";
 import {
   ArrowRightIcon,
   CalendarClockIcon,
@@ -932,8 +934,15 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       </SharedTooltipTrigger>
       <div className={cn("flex items-center gap-0.5", floatActions && "flex-wrap justify-end")}>
         {typeof revertTurnCount === "number" && (
-          <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
+          <RevertUserMessageButton
+            turnCount={revertTurnCount}
+            messageId={row.message.id}
+            text={plainText}
+          />
         )}
+        {ctx.threadRef ? (
+          <VariantSwitcher threadRef={ctx.threadRef} userMessageId={row.message.id} />
+        ) : null}
         {copyText && (
           <MessageCopyButton
             text={contextClipboardFragment ? copyText : plainText}
@@ -986,7 +995,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         />
       ) : null}
       {mediaAboveText ? (
-        <div className="flex max-w-[80%] justify-end">
+        <div className="flex max-w-[85%] justify-end @min-[37rem]:max-w-[70%]">
           {/* The heading leads the media so screen readers reach it before the images. */}
           <MessageAuthorHeading>
             {gt({ context: "author of the user's own message" })`You`}
@@ -996,14 +1005,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       ) : null}
       <div
         className={cn(
-          "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
+          "relative min-w-0 max-w-[85%] rounded-3xl text-message-foreground @min-[37rem]:max-w-[70%]",
           (mediaAboveText || row.groupedWithPrevious) && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
             ? guestBubbleClassName(false)
             : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "px-4 py-2.5",
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
@@ -1181,7 +1190,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       {!folded || expanded ? (
         <div
           className={cn(
-            "flex w-full max-w-[80%] justify-end pe-1",
+            "flex w-full max-w-[85%] justify-end pe-1 @min-[37rem]:max-w-[70%]",
             floatActions && "@min-[37rem]:hidden",
             ACTIONS_REVEAL_CLASS_NAME,
           )}
@@ -1231,14 +1240,26 @@ function UserMessageIntentMarker({
 function RevertUserMessageButton({
   turnCount,
   messageId,
+  text,
 }: {
   turnCount: number;
   messageId: MessageId;
+  text?: string;
 }) {
   const ctx = use(TimelineRowCtx);
   const activity = use(TimelineRowActivityCtx);
   const gt = useGT();
 
+  if (text !== undefined)
+    return (
+      <EditMessageButton
+        threadRef={ctx.threadRef ?? null}
+        messageId={messageId}
+        text={text}
+        disabled={activity.isRevertingCheckpoint || activity.isWorking}
+        fallback={() => ctx.onRevertToTurnCount(turnCount, messageId)}
+      />
+    );
   return (
     <SharedTooltipTrigger
       render={
@@ -1248,12 +1269,12 @@ function RevertUserMessageButton({
           variant="ghost"
           disabled={activity.isRevertingCheckpoint || activity.isWorking}
           onClick={() => ctx.onRevertToTurnCount(turnCount, messageId)}
-          aria-label={gt`Edit from here`}
+          aria-label={gt`Edit message`}
         />
       }
       label={
         <>
-          <T>Edit from here</T>
+          <T>Edit message</T>
         </>
       }
     >

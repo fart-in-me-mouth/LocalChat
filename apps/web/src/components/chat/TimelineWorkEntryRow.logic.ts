@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import { msg } from "gt-react";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import {
@@ -232,4 +233,13 @@ export function thoughtPreviewMarkdown(fallback: string): MarkdownExtensions {
     thoughtPreviews.set(fallback, extensions);
   }
   return extensions;
+}
+
+/** Whole seconds a finished thought took, or null while it runs or when the provider gave no times. */
+export function thoughtDurationSeconds(entry: TimelineWorkEntry): number | null {
+  if (entry.itemType !== "reasoning" || entry.toolLifecycleStatus === "inProgress") return null;
+  const item = entry.projectedItem?.item;
+  if (!item?.startedAt || !item.completedAt) return null;
+  const millis = DateTime.toEpochMillis(item.completedAt) - DateTime.toEpochMillis(item.startedAt);
+  return Number.isFinite(millis) && millis >= 0 ? Math.max(1, Math.round(millis / 1000)) : null;
 }

@@ -549,11 +549,11 @@ export function UsageProviderChart({
           <caption>
             {resolution === "hour"
               ? metric === "tokens"
-                ? gt`Hourly processed tokens by provider`
-                : gt`Hourly cost by provider`
+                ? gt`Hourly processed tokens by account`
+                : gt`Hourly cost by account`
               : metric === "tokens"
-                ? gt`Daily processed tokens by provider`
-                : gt`Daily cost by provider`}
+                ? gt`Daily processed tokens by account`
+                : gt`Daily cost by account`}
           </caption>
           <thead>
             <tr>

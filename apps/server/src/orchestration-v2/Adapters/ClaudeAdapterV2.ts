@@ -1,4 +1,4 @@
-import { localChatDesktop } from "@t3tools/provider-core/server/localChatMode";
+import { localChatDesktop, localChatVault } from "@t3tools/provider-core/server/localChatMode";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import {
   compactDynamicToolOutput,
@@ -2897,6 +2897,10 @@ export function makeClaudeQueryOptions(input: {
     ...claudeLaunchArgDirectories(input.settings?.launchArgs),
   ];
   if (localChatDesktop) {
+    // The only server a local conversation may reach, and never in an encrypted workspace.
+    const localChatServer = localChatVault
+      ? undefined
+      : input.mcpServers?.[CLAUDE_LOCAL_CHAT_MCP_SERVER];
     const privateEnv = {
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
@@ -2913,8 +2917,9 @@ export function makeClaudeQueryOptions(input: {
       settings: { disableAllHooks: true, env: privateEnv },
       promptSuggestions: false,
       tools: [],
-      allowedTools: [],
-      mcpServers: {},
+      allowedTools: localChatServer === undefined ? [] : [CLAUDE_LOCAL_CHAT_MCP_ALLOW_RULE],
+      mcpServers:
+        localChatServer === undefined ? {} : { [CLAUDE_LOCAL_CHAT_MCP_SERVER]: localChatServer },
       strictMcpConfig: true,
       permissionMode: "dontAsk",
       allowDangerouslySkipPermissions: false,
@@ -2923,7 +2928,8 @@ export function makeClaudeQueryOptions(input: {
       hooks: {},
       extraArgs: {},
       systemPrompt:
-        "You are a conversational assistant. Answer directly without accessing local files.",
+        "You are a conversational assistant. Answer directly without accessing local files." +
+        (localChatServer === undefined ? "" : LOCAL_CHAT_TOOL_GUIDANCE),
       ...(input.cwd === null ? {} : { cwd: input.cwd }),
     };
   }
@@ -3041,6 +3047,11 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.
 const CLAUDE_T3_MCP_SERVER = "t3-code";
 
+// LocalChat's own tool server, and the rule that pre-approves its tools: `dontAsk` denies the rest.
+const CLAUDE_LOCAL_CHAT_MCP_SERVER = "localchat";
+const CLAUDE_LOCAL_CHAT_MCP_ALLOW_RULE = `mcp__${CLAUDE_LOCAL_CHAT_MCP_SERVER}`;
+const LOCAL_CHAT_TOOL_GUIDANCE = " Use a localchat tool when the request needs one.";
+
 // request_secret can wait an hour; exceed Claude's default 60 s timeout.
 export const CLAUDE_T3_MCP_TOOL_TIMEOUT_MS = 65 * 60 * 1_000;
 
@@ -3057,6 +3068,20 @@ export function claudeMcpQueryOverrides(input: {
   readonly sdkSettings?: ClaudeSdkSettings;
 } {
   const session = input.mcpSession;
+  if (localChatDesktop) {
+    if (session === undefined || session.audience !== "lc" || localChatVault) return {};
+    return {
+      allowedTools: [CLAUDE_LOCAL_CHAT_MCP_ALLOW_RULE],
+      mcpServers: {
+        [CLAUDE_LOCAL_CHAT_MCP_SERVER]: {
+          type: "http",
+          url: session.endpoint,
+          headers: { Authorization: session.authorizationHeader },
+          timeout: McpProviderSession.LOCAL_CHAT_MCP_TOOL_TIMEOUT_SECONDS * 1_000,
+        },
+      },
+    };
+  }
   if (session === undefined) {
     return input.allowedTools === undefined ? {} : { allowedTools: input.allowedTools };
   }

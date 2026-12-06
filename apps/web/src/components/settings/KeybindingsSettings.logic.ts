@@ -275,7 +275,7 @@ const KEYBINDING_GROUPS = [
       "editor",
     ],
   },
-  { id: "threads", title: msg("Threads"), prefixes: ["thread", "chat", "pullRequest"] },
+  { id: "threads", title: msg("Chats"), prefixes: ["thread", "chat", "pullRequest"] },
   { id: "composer", title: msg("Composer"), prefixes: ["composer", "modelPicker"] },
   { id: "terminal", title: msg("Terminal"), prefixes: ["terminal"] },
   { id: "preview", title: msg("Preview & diff"), prefixes: ["preview", "diff"] },
@@ -485,12 +485,49 @@ export function buildKeybindingCommandOptions(
   );
 }
 
+const CHAT_KEYBINDING_COMMANDS: ReadonlySet<string> = new Set([
+  "workspace.focusNext",
+  "workspace.focusPrevious",
+  "sidebar.toggle",
+  "navigation.back",
+  "navigation.forward",
+  "commandPalette.toggle",
+  "usage.open",
+  "theme.select",
+  "appearance.cycle",
+  "composer.dictation",
+  "composer.stash",
+  "composer.effort",
+  "composer.increaseEffort",
+  "composer.decreaseEffort",
+  "chat.new",
+  "chat.find",
+  "modelPicker.toggle",
+  "modelPicker.previousProvider",
+  "modelPicker.nextProvider",
+  "thread.stop",
+  "thread.previous",
+  "thread.next",
+  "thread.pin",
+  "thread.regenerateTitle",
+]);
+
+/** Shortcuts that make sense in a chat app; the rest drive coding tools and stay out of view. */
+export function isChatKeybindingCommand(command: KeybindingCommand): boolean {
+  const raw = String(command);
+  return (
+    CHAT_KEYBINDING_COMMANDS.has(raw) ||
+    raw.startsWith("thread.jump.") ||
+    raw.startsWith("modelPicker.jump.")
+  );
+}
+
 const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "workspace.focusNext": msg("Focus Next Workspace Area"),
   "workspace.focusPrevious": msg("Focus Previous Workspace Area"),
   "composer.sendAlternate": msg("Composer: Opposite Queue or Steer Action"),
   "composer.sendBackground": msg("Composer: Start in Background"),
-  "composer.sendAndNewThread": msg("Composer: Send and Start New Thread"),
+  "composer.sendAndNewThread": msg("Composer: Send and Start New Chat"),
   "composer.dictation": msg("Composer: Start or Finish Dictation"),
   "thread.steerQueuedMessage": msg("Queue: Send First Queued Message"),
   "thread.editQueuedMessage": msg("Queue: Edit Last Queued Message"),
@@ -540,14 +577,14 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "chat.find": msg("Chat: Find"),
   "editor.openFavorite": msg("Editor: Open Favorite"),
   "modelPicker.toggle": msg("Model Picker: Toggle"),
-  "modelPicker.previousProvider": msg("Model Picker: Previous Provider"),
-  "modelPicker.nextProvider": msg("Model Picker: Next Provider"),
-  "thread.stop": msg("Thread: Stop"),
-  "thread.previous": msg("Thread: Previous"),
-  "thread.next": msg("Thread: Next"),
+  "modelPicker.previousProvider": msg("Model Picker: Previous Account"),
+  "modelPicker.nextProvider": msg("Model Picker: Next Account"),
+  "thread.stop": msg("Chat: Stop"),
+  "thread.previous": msg("Chat: Previous"),
+  "thread.next": msg("Chat: Next"),
   "thread.settle": msg("Thread: Settle"),
-  "thread.pin": msg("Thread: Pin"),
-  "thread.regenerateTitle": msg("Thread: Regenerate Title"),
+  "thread.pin": msg("Chat: Pin"),
+  "thread.regenerateTitle": msg("Chat: Regenerate Title"),
   "thread.undo": msg("Thread: Undo"),
 };
 
@@ -580,7 +617,7 @@ export function commandLabel(command: KeybindingCommand, resolve: MessageResolve
   if (lateLabel) return resolve(lateLabel);
   const raw = String(command);
   if (raw.startsWith("thread.jump.")) {
-    return resolve(msg`Thread: Jump: ${{ n: raw.slice("thread.jump.".length) }}`);
+    return resolve(msg`Chat: Jump: ${{ n: raw.slice("thread.jump.".length) }}`);
   }
   if (raw.startsWith("modelPicker.jump.")) {
     return resolve(msg`Model Picker: Jump: ${{ n: raw.slice("modelPicker.jump.".length) }}`);

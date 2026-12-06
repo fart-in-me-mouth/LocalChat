@@ -1,5 +1,5 @@
 // Minimal single-user host. The renderer and server are the same T3 applications as web mode.
-const { app, BrowserWindow, dialog, Menu, shell } = require("electron");
+const { app, BrowserWindow, dialog, Menu, safeStorage, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const { randomBytes, createHmac, createHash } = require("node:crypto");
 const fs = require("node:fs");
@@ -51,6 +51,27 @@ app.on("before-quit", () => {
 });
 app.on("window-all-closed", () => app.quit());
 
+// The key that encrypts stored credentials, wrapped by the OS keystore (DPAPI on Windows).
+// Without a keystore the server keeps its own key beside the data.
+function masterKey() {
+  if (!safeStorage.isEncryptionAvailable()) return undefined;
+  const file = path.join(profile, "master-key.dpapi");
+  if (fs.existsSync(file)) {
+    try {
+      const key = safeStorage.decryptString(Buffer.from(fs.readFileSync(file, "utf8"), "base64"));
+      if (/^[0-9a-f]{64}$/.test(key)) return key;
+    } catch {}
+    // A profile copied from another account cannot be unwrapped. Keep the old file: secrets
+    // sealed with it then show as "Reconnect" instead of being silently replaced.
+    fs.renameSync(file, file + ".lost-" + Date.now());
+  }
+  const key = randomBytes(32).toString("hex");
+  const pending = file + ".tmp-" + process.pid;
+  fs.writeFileSync(pending, safeStorage.encryptString(key).toString("base64"), { mode: 0o600 });
+  fs.renameSync(pending, file);
+  return key;
+}
+
 async function start() {
   const work = path.join(profile, "work");
   fs.mkdirSync(work, { recursive: true, mode: 0o700 });
@@ -74,6 +95,10 @@ async function start() {
   const token = key(),
     secret = key(),
     challenge = key();
+  let localChatMasterKey;
+  try {
+    localChatMasterKey = masterKey();
+  } catch {}
   const env = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: "1",
@@ -123,6 +148,8 @@ async function start() {
       t3Home: profile,
       desktopBootstrapToken: token,
       desktopReadinessSecret: secret,
+      // Only on stdin: provider CLIs inherit the server's environment.
+      ...(localChatMasterKey ? { localChatMasterKey } : {}),
       tailscaleServeEnabled: false,
       tailscaleServePort: 443,
     }) + "\n",
@@ -159,7 +186,7 @@ async function start() {
     minWidth: 700,
     minHeight: 480,
     autoHideMenuBar: true,
-    backgroundColor: "#161819",
+    backgroundColor: "#212121",
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,

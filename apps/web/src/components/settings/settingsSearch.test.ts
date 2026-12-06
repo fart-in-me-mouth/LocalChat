@@ -80,7 +80,7 @@ describe("searchSettings", () => {
     }
   });
 
-  it("shows the Tools page in nav and search only when an environment has the Labs MCP gateway on", () => {
+  it("keeps the Tools page out of nav and search even when the Labs MCP gateway is on", () => {
     for (const enabled of [false, true]) {
       const navPaths = settingsNavGroups(false, enabled).flatMap((group) => group.paths);
       const searchPaths = searchSettings(
@@ -95,8 +95,8 @@ describe("searchSettings", () => {
           hasMcpGatewayEnvironment: enabled,
         }),
       ).map((item) => item.to);
-      expect(navPaths.includes("/settings/tools")).toBe(enabled);
-      expect(searchPaths.includes("/settings/tools")).toBe(enabled);
+      expect(navPaths.includes("/settings/tools")).toBe(false);
+      expect(searchPaths.includes("/settings/tools")).toBe(false);
     }
   });
 
@@ -148,9 +148,13 @@ describe("searchSettings", () => {
     expect(searchSettings("toggle sidebar")[0]?.id).toBe("keybinding-sidebar.toggle");
     expect(searchSettings("sidebar.toggle")[0]?.id).toBe("keybinding-sidebar.toggle");
     expect(searchSettings("mod+b")[0]?.id).toBe("keybinding-sidebar.toggle");
-    expect(searchSettings("copy link")[0]).toMatchObject({
-      id: "keybinding-thread.copyReference",
+    expect(searchSettings("thread.pin")[0]).toMatchObject({
+      id: "keybinding-thread.pin",
       to: "/settings/keybindings",
     });
+    // Coding-tool shortcuts are not offered.
+    expect(searchSettings("copy link").map((item) => item.id)).not.toContain(
+      "keybinding-thread.copyReference",
+    );
   });
 });

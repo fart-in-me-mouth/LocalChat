@@ -86,6 +86,7 @@ import {
   workEntryIconName,
   sliceThoughtPreviewSource,
   thoughtPreviewMarkdown,
+  thoughtDurationSeconds,
 } from "./TimelineWorkEntryRow.logic";
 import { inspectorHasDetail, inspectorRepeatsLabel } from "./V2ItemInspector.logic";
 
@@ -391,6 +392,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     syncLayout();
   };
   const isReasoning = workEntry.itemType === "reasoning";
+  const thoughtSeconds = thoughtDurationSeconds(workEntry);
+  const thoughtLabel =
+    thoughtSeconds === null ? gt`Thought` : gt`Thought for ${{ seconds: thoughtSeconds }}s`;
   const questionHeading = workEntry.questionAnswer
     ? getQuestionTextPreview(workEntry.questionAnswer)
     : "";
@@ -398,7 +402,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     isReasoning && expanded
       ? workEntry.toolLifecycleStatus === "inProgress"
         ? gt`Thinking`
-        : gt`Thought`
+        : thoughtLabel
       : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
   const item = workEntry.projectedItem?.item;
   const labelOnly = item !== undefined && inspectorRepeatsLabel(item, previewText);
@@ -698,7 +702,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
                 headingClass,
               )}
             >
-              {isReasoning && !expanded ? (
+              {isReasoning && !expanded && workEntry.toolLifecycleStatus !== "inProgress" ? (
+                thoughtLabel
+              ) : isReasoning && !expanded ? (
                 <ChatMarkdown
                   inline
                   text={sliceThoughtPreviewSource(workEntry.detail ?? previewText)}

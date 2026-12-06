@@ -145,3 +145,8 @@ export function SidebarSectionHeader(props: {
     </SortableSidebarMarker>
   );
 }
+
+/** A drop-target slot with no visible label, for shelves that render as plain chats. */
+export function SidebarHiddenMarker(props: { marker: SidebarListMarker }) {
+  return <SortableSidebarMarker marker={props.marker} className="h-0" />;
+}

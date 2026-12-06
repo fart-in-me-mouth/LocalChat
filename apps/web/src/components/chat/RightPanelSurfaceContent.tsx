@@ -13,6 +13,7 @@ import type {
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense } from "react";
+import { ArtifactSurface } from "~/localchat/chat/artifacts";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
@@ -94,6 +95,15 @@ export function RightPanelSurfaceContent(props: {
   const gt = useGT();
   if (surface === null) return null;
   switch (surface.kind) {
+    case "artifact":
+      return (
+        <ArtifactSurface
+          key={surface.id}
+          threadRef={threadRef}
+          artifactKey={surface.artifactId}
+          onClose={() => onCloseSurface(surface)}
+        />
+      );
     case "preview":
       return (
         <Suspense fallback={null}>

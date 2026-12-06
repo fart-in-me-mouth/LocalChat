@@ -82,6 +82,7 @@ import {
   filterKeybindingRows,
   KEYBINDING_SOURCE_LABELS,
   buildKeybindingCommandOptions,
+  isChatKeybindingCommand,
   buildWhenVariableOptions,
   commandLabel,
   commandMatchesQuery,
@@ -1510,8 +1511,10 @@ function useKeybindingCatalog() {
   const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
   const m = useMessages();
   return {
-    commandOptions: buildKeybindingCommandOptions(merged, m),
-    allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
+    commandOptions: buildKeybindingCommandOptions(merged, m).filter(isChatKeybindingCommand),
+    allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m).filter((row) =>
+      isChatKeybindingCommand(row.command),
+    ),
   };
 }
 
@@ -1737,8 +1740,8 @@ export function KeybindingsSettingsPanel() {
       {!canWriteSettings ? (
         <p className="text-xs text-muted-foreground">
           {connectedEnvironments.length === 0
-            ? gt`Connect an environment to change keybindings.`
-            : gt`This connection can view keybindings but cannot change them.`}
+            ? gt`Keybindings cannot be changed right now.`
+            : gt`Keybindings cannot be changed right now.`}
         </p>
       ) : null}
       <div inert={!canWriteSettings} className="flex flex-col gap-8">

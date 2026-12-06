@@ -118,6 +118,8 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
         typeof surface.runId === "string" &&
         typeof surface.title === "string"
       );
+    case "artifact":
+      return typeof surface.artifactId === "string" && typeof surface.title === "string";
     default:
       return false;
   }

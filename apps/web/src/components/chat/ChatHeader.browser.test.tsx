@@ -33,10 +33,7 @@ function header(title: string) {
         activeThreadTitle={title}
         isServerThread
         activeProject={null}
-        parentThreadLink={null}
-        onOpenThread={() => {}}
         rightPanelOpen={false}
-        onNewThreadInProject={() => {}}
       />
       <div tabIndex={0}>Outside rename</div>
     </>
@@ -49,7 +46,7 @@ it.each(["blur", "Enter"] as const)(
     persisted.title = "New thread";
     await using screen = await render(header(persisted.title));
     await screen.getByRole("button", { name: "Thread actions for New thread" }).dblClick();
-    const input = screen.getByRole("textbox", { name: "Thread title" });
+    const input = screen.getByRole("textbox", { name: "Chat title" });
     await expect.element(input).toHaveValue("New thread");
 
     persisted.title = "Fix login redirect";
@@ -72,12 +69,12 @@ it.each(["blur", "Enter"] as const)(
 
     await screen.rerender(header(persisted.title));
     await screen.getByRole("button", { name: "Thread actions for Fix login redirect" }).dblClick();
-    await screen.getByRole("textbox", { name: "Thread title" }).fill("My edited title");
+    await screen.getByRole("textbox", { name: "Chat title" }).fill("My edited title");
     persisted.title = "Another concurrent title";
     await screen.rerender(header(persisted.title));
     await userEvent.keyboard("{Enter}");
     await expect
-      .element(screen.getByRole("textbox", { name: "Thread title" }))
+      .element(screen.getByRole("textbox", { name: "Chat title" }))
       .not.toBeInTheDocument();
     await expect
       .element(screen.getByRole("button", { name: "Thread actions for Another concurrent title" }))

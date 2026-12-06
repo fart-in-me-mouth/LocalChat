@@ -70,7 +70,8 @@
     "chat:private-transfer": "node apps/desktop/scripts/local-chat-private-transfer.mjs",
     "chat:gemini-setup": "node apps/desktop/scripts/local-chat-gemini-setup.mjs",
     "chat:handoff": "node apps/desktop/scripts/local-chat-handoff.mjs",
-    "chat:smoke": "node apps/desktop/scripts/local-chat-smoke.mjs"
+    "chat:smoke": "node apps/desktop/scripts/local-chat-smoke.mjs",
+    "chat:screenshot": "node apps/desktop/scripts/local-chat-screenshot.mjs"
   },
   "devDependencies": {
     "@coderabbitai/config": "1.2.0",

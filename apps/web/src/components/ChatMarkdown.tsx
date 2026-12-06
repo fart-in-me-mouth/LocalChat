@@ -244,6 +244,9 @@ import {
   nodeToPlainText,
 } from "./chat/MarkdownCodeBlock.logic";
 import { reportMarkdownActionFailure } from "./chat/markdownActionFailure";
+import { ArtifactFenceCard, FencePreviewButton } from "~/localchat/chat/artifacts";
+import { isLocalChatCitationHref, LocalChatCitation } from "~/localchat/chat/citations";
+import { LocalChatImage, localChatImageArtifactId, parseFenceHeader } from "~/localchat/space";
 
 const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 
@@ -1395,6 +1398,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
       renderContextReference,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
+    if (href && isLocalChatCitationHref(href)) {
+      return <LocalChatCitation href={href} threadId={threadRef?.threadId} />;
+    }
     const citation = href ? parseAssistantCitationHref(href) : null;
     const before = node?.position?.start.offset;
     const after = node?.position?.end.offset;
@@ -1736,6 +1742,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
         <span>{label}</span>
       );
     }
+    const generatedImageId = typeof src === "string" ? localChatImageArtifactId(src) : null;
+    if (generatedImageId !== null)
+      return (
+        <LocalChatImage
+          artifactId={generatedImageId}
+          alt={alt ?? ""}
+          download
+          imageClassName="max-h-[28rem]"
+        />
+      );
     const { authoredSrc: srcString = "", classifiedSrc = "" } =
       chatMarkdownImageSource(node?.properties ?? { src }, resolvedTheme) ?? {};
     const markdownTitle = node?.properties?.dataMarkdownTitle;
@@ -1919,6 +1935,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       isStreaming,
       onRunShellCommand,
       previewMarkdownFences,
+      threadRef,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
     const codeBlock = extractCodeBlock(children);
@@ -1927,7 +1944,22 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
 
     const language = extractFenceLanguage(codeBlock.className);
-    const fenceTitle = extractFenceTitle(extractPreCodeMeta(node));
+    const fenceMeta = extractPreCodeMeta(node);
+    const fenceTitle = extractFenceTitle(fenceMeta);
+    const fence = parseFenceHeader(`${language} ${fenceMeta ?? ""}`);
+    const fenceStreaming = isStreaming && !isClosedCodeFence(node, text, codeBlock.code);
+    if (fence.isArtifact) {
+      return (
+        <ArtifactFenceCard
+          kind={fence.kind}
+          title={fence.title}
+          language={fence.language}
+          code={codeBlock.code}
+          streaming={fenceStreaming}
+          threadRef={threadRef}
+        />
+      );
+    }
     const highlightedCode = (
       <RenderErrorBoundary
         resetKeys={[codeBlock.code, language, diffThemeName, isStreaming]}
@@ -1991,6 +2023,17 @@ const CHAT_MARKDOWN_COMPONENTS = {
             : undefined
         }
         isStreaming={isStreaming}
+        viewToggle={
+          threadRef && /^(?:html|svg)$/.test(language) ? (
+            <FencePreviewButton
+              threadRef={threadRef}
+              language={language}
+              title={fenceTitle}
+              code={codeBlock.code}
+              streaming={fenceStreaming}
+            />
+          ) : undefined
+        }
       >
         {highlightedCode}
       </MarkdownCodeBlock>

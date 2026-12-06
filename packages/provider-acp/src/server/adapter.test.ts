@@ -2,7 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { EnvironmentId, McpServerName, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 
-import { acpMcpContext, acpUnnamedTextEndsInsideCode } from "./adapter.ts";
+import {
+  acpMcpContext,
+  acpUnnamedTextEndsInsideCode,
+  isLocalChatToolPermission,
+} from "./adapter.ts";
 
 describe("acpMcpContext", () => {
   it("reaches gateway-routed servers over the stdio bridge when the agent takes no HTTP", () => {
@@ -62,5 +66,31 @@ describe("acpUnnamedTextEndsInsideCode", () => {
     expect(acpUnnamedTextEndsInsideCode("I'll search **/*.ts for usages.")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("Checking")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("")).toBe(false);
+  });
+});
+
+describe("isLocalChatToolPermission", () => {
+  const request = (title: string, rawInput?: unknown) => ({
+    sessionId: "session",
+    options: [],
+    toolCall: { toolCallId: "call", title, rawInput },
+  });
+
+  it("allows only LocalChat's own tools, however the agent names the call", () => {
+    expect(isLocalChatToolPermission(request("mcp__localchat__lc_ping"))).toBe(true);
+    expect(isLocalChatToolPermission(request("localchat/lcx_gmail_search"))).toBe(true);
+    expect(
+      isLocalChatToolPermission(
+        request("Ping", { server_name: "localchat", tool_name: "lc_ping" }),
+      ),
+    ).toBe(true);
+    expect(
+      isLocalChatToolPermission(
+        request("localchat_lc_ping", { serverName: "notes", tool: "lc_ping" }),
+      ),
+    ).toBe(false);
+    expect(isLocalChatToolPermission(request("mcp__notes__lc_ping"))).toBe(false);
+    expect(isLocalChatToolPermission(request("Run `rm -rf` in localchat_lc_ping"))).toBe(false);
+    expect(isLocalChatToolPermission(request("mcp__localchat__read_file"))).toBe(false);
   });
 });

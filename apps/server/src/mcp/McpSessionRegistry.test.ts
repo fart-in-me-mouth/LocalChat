@@ -261,3 +261,32 @@ it.effect.each(["provider-session", "thread", "all"] as const)(
       expect(yield* registry.resolve(token)).toBeUndefined();
     }),
 );
+
+it.effect("issues a LocalChat token for /mcp/lc with the localchat capability alone", () =>
+  Effect.gen(function* () {
+    const registry = yield* makeRegistry(() => 1_000);
+    const issued = yield* registry.issue({
+      threadId: ThreadId.make("thread-lc"),
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      capabilities: new Set(["preview", "device"]),
+      audience: "lc",
+    });
+    expect(issued.config.endpoint).toBe("http://127.0.0.1:43123/mcp/lc");
+    expect(issued.config.audience).toBe("lc");
+    expect(issued.config.browserToolsAvailable).toBe(false);
+    const resolved = yield* registry.resolve(
+      issued.config.authorizationHeader.replace(/^Bearer\s+/, ""),
+    );
+    expect(resolved?.audience).toBe("lc");
+    expect(resolved?.capabilities).toEqual(new Set(["localchat"]));
+
+    const t3 = yield* registry.issue({
+      threadId: ThreadId.make("thread-t3"),
+      providerInstanceId: ProviderInstanceId.make("codex"),
+    });
+    expect(t3.config.audience).toBeUndefined();
+    expect(
+      (yield* registry.resolve(t3.config.authorizationHeader.replace(/^Bearer\s+/, "")))?.audience,
+    ).toBe("t3");
+  }),
+);

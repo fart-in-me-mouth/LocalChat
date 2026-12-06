@@ -164,6 +164,7 @@ export async function reopenClosedView(
       panels.openLinkedThread(ref, surface);
       break;
     case "workflow-run":
+    case "artifact":
       return false;
     default:
       panels.open(ref, surface.kind);

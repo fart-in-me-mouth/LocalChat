@@ -1,0 +1,80 @@
+/* Local Chat: main styles */
+
+@theme {
+  --text-hero: 1.75rem;
+  --text-hero--line-height: 2.25rem;
+  --text-reply: 0.9375rem;
+  --text-reply--line-height: 1.7;
+}
+
+/* Pill composer: one row [+ | input | model, mic, send]; second row for the controls once the prompt wraps. */
+[data-chat-composer-surface]:not([data-chat-composer-mobile-collapsed="true"]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.5rem;
+  min-height: 3.5rem;
+}
+
+/* The editor reserves two lines by default; in the pill it is one line so the placeholder, text and controls share a centre line. */
+[data-chat-composer-surface] [data-testid="composer-editor"] {
+  min-height: calc(1lh + 0.5rem);
+}
+
+[data-chat-composer-surface][data-pill="compact"] [data-chat-composer-body] {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+}
+
+[data-chat-composer-surface][data-pill="compact"] [data-chat-composer-body] > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+[data-chat-composer-surface]:not([data-chat-composer-mobile-collapsed="true"])
+  > :not([data-chat-composer-body], [data-chat-composer-footer]) {
+  grid-column: 1 / -1;
+}
+
+[data-chat-composer-surface] [data-chat-composer-footer] {
+  display: contents;
+  padding: 0;
+}
+
+[data-chat-composer-surface] [data-chat-composer-body] {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding: 0.25rem 0.25rem !important;
+}
+
+[data-chat-composer-surface] [data-chat-composer-plus] {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+}
+
+[data-chat-composer-surface] [data-chat-composer-footer] > [data-chat-composer-actions] {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+  flex: none;
+}
+
+[data-chat-composer-surface][data-pill="expanded"] [data-chat-composer-body] {
+  grid-column: 1 / -1;
+  padding: 0.5rem 0.75rem 0.25rem !important;
+}
+
+[data-chat-composer-surface][data-pill="expanded"] [data-chat-composer-plus] {
+  grid-row: 2;
+}
+
+[data-chat-composer-surface][data-pill="expanded"]
+  [data-chat-composer-footer]
+  > [data-chat-composer-actions] {
+  grid-column: 2 / -1;
+  grid-row: 2;
+}

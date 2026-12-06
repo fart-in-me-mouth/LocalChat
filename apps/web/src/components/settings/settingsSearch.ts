@@ -14,7 +14,7 @@ import { mFallback, msg, useMessages, type Msg } from "gt-react";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import type { MessageResolver } from "../../i18n/messages";
-import { commandLabel } from "./KeybindingsSettings.logic";
+import { commandLabel, isChatKeybindingCommand } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 export type SettingsPath =
@@ -41,7 +41,10 @@ export type SettingsPath =
   | "/settings/maintenance"
   | "/settings/labs"
   | "/settings/about"
-  | "/settings/archived";
+  | "/settings/archived"
+  | "/settings/personalization"
+  | "/settings/data-controls"
+  | "/settings/usage";
 
 export type SettingsSearchScope =
   | "environment"
@@ -109,8 +112,8 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diffs": msg("Diffs & pull requests"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
-  "/settings/providers": msg("Providers"),
-  "/settings/threads": msg("Threads"),
+  "/settings/providers": msg("Models & accounts"),
+  "/settings/threads": msg("Chats"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
@@ -124,7 +127,10 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
   "/settings/voice": msg("Voice"),
-  "/settings/archived": msg("Archive"),
+  "/settings/archived": msg("Archived chats"),
+  "/settings/personalization": msg("Personalization"),
+  "/settings/data-controls": msg("Data controls"),
+  "/settings/usage": msg("Usage"),
 };
 
 /** Sidebar labels; an entry of its own lets a translator shorten one below its page title. */
@@ -140,6 +146,60 @@ type SettingsNavGroup = {
   readonly paths: ReadonlyArray<SettingsPath>;
 };
 
+const VISIBLE_SETTINGS_PATHS: ReadonlySet<SettingsPath> = new Set([
+  "/settings/general",
+  "/settings/personalization",
+  "/settings/providers",
+  "/settings/data-controls",
+  "/settings/usage",
+  "/settings/about",
+  "/settings/appearance",
+  "/settings/chat",
+  "/settings/voice",
+  "/settings/keybindings",
+]);
+
+/** Rows on visible pages that only matter for coding workflows; their controls are not rendered. */
+const HIDDEN_SETTING_IDS: ReadonlySet<string> = new Set([
+  "speech-project-dictionary",
+  "privacy-policy",
+  "navigation-entries",
+  "project-grouping",
+  "project-order",
+  "working-shelf",
+  "terminal-close-confirmation",
+  "html-preview-width",
+  "thread-details-items",
+  "sidebar-row-layout",
+  "panel-animations",
+  "environment-identification",
+  "composer-context",
+  "terminal-font",
+  "prompt-font",
+  "separate-fonts",
+  "word-wrap",
+  "skills-in-slash-menu",
+  "side-thread-open-target",
+  "follow-up-behavior",
+  "tool-call-visibility",
+  "compact-idle-threads",
+  "provider-health-check-interval",
+  "text-generators",
+  "usage-providers",
+  "git-fetch-interval",
+  "provider-update-checks",
+  "continue-threads-after-server-update",
+  "keep-awake-while-agents-work",
+  "background-activity",
+  "storage-artifacts",
+  "storage-delete-now",
+  "diagnostics",
+  "cli-command",
+  "mobile-app",
+  "welcome-page",
+  "update-track",
+]);
+
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
@@ -147,37 +207,16 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     headingHidden: true,
     paths: [
       "/settings/general",
-      "/settings/appearance",
-      "/settings/chat",
-      "/settings/diffs",
-      "/settings/keybindings",
-      "/settings/voice",
-      "/settings/snap-shot",
-    ],
-  },
-  {
-    heading: msg("Agents"),
-    paths: [
+      "/settings/personalization",
       "/settings/providers",
-      "/settings/tools",
-      "/settings/threads",
-      "/settings/browser",
-      "/settings/devices",
-      "/settings/scheduled-tasks",
+      "/settings/data-controls",
+      "/settings/usage",
+      "/settings/about",
     ],
   },
   {
-    heading: msg("Code"),
-    paths: ["/settings/projects", "/settings/source-control", "/settings/worktrees"],
-  },
-  {
-    heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
-  },
-  {
-    heading: msg("More"),
-    headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
+    heading: msg("Advanced"),
+    paths: ["/settings/appearance", "/settings/chat", "/settings/voice", "/settings/keybindings"],
   },
 ];
 
@@ -214,21 +253,21 @@ export function keybindingSearchAnchorId<Command extends KeybindingCommand>(comm
 
 const untranslated = ((message) => message) as MessageResolver;
 
-const KEYBINDING_SEARCH_ITEMS = STATIC_KEYBINDING_COMMANDS.toSorted((left, right) =>
-  commandLabel(left).localeCompare(commandLabel(right)),
-).map((command) => {
-  const defaultKeys = DEFAULT_KEYBINDINGS.filter((binding) => binding.command === command).map(
-    (binding) => binding.key,
-  );
-  return {
-    id: keybindingSearchAnchorId(command),
-    title: commandLabel(command, untranslated),
-    to: "/settings/keybindings" as const,
-    searchTerms: [command, ...defaultKeys],
-    secondary: true,
-    ...(defaultKeys.length === 0 ? { targetId: "keybindings" } : {}),
-  };
-});
+const KEYBINDING_SEARCH_ITEMS = STATIC_KEYBINDING_COMMANDS.filter(isChatKeybindingCommand)
+  .toSorted((left, right) => commandLabel(left).localeCompare(commandLabel(right)))
+  .map((command) => {
+    const defaultKeys = DEFAULT_KEYBINDINGS.filter((binding) => binding.command === command).map(
+      (binding) => binding.key,
+    );
+    return {
+      id: keybindingSearchAnchorId(command),
+      title: commandLabel(command, untranslated),
+      to: "/settings/keybindings" as const,
+      searchTerms: [command, ...defaultKeys],
+      secondary: true,
+      ...(defaultKeys.length === 0 ? { targetId: "keybindings" } : {}),
+    };
+  });
 
 export function sourceControlHostSettingsSearchId(kind: string) {
   return `source-control-host-${kind}` as const;
@@ -812,7 +851,7 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-notifications",
-    title: msg("Thread notifications"),
+    title: msg("Chat notifications"),
     to: "/settings/general",
     searchTerms: [msg("notification sound alert completion input approval desktop")],
   },
@@ -821,6 +860,12 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("In-app notifications"),
     to: "/settings/general",
     searchTerms: [msg("notification toast popup completion input approval failure")],
+  },
+  {
+    id: "appearance-mode",
+    title: msg("Theme"),
+    to: "/settings/general",
+    searchTerms: [msg("appearance color scheme light dark system mode")],
   },
   {
     id: "language",
@@ -982,19 +1027,19 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "unpin-confirmation",
     title: msg("Unpin confirmation"),
     to: "/settings/general",
-    searchTerms: [msg("ask before thread pinned section")],
+    searchTerms: [msg("ask before chat pinned section")],
   },
   {
     id: "archive-confirmation",
     title: msg("Archive confirmation"),
     to: "/settings/general",
-    searchTerms: [msg("ask before thread second click inline action")],
+    searchTerms: [msg("ask before chat second click inline action")],
   },
   {
     id: "delete-confirmation",
     title: msg("Delete confirmation"),
     to: "/settings/general",
-    searchTerms: [msg("ask before thread chat history")],
+    searchTerms: [msg("ask before delete chat history")],
   },
   {
     id: "terminal-close-confirmation",
@@ -1147,7 +1192,7 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "providers",
-    title: msg("Providers"),
+    title: msg("Accounts"),
     to: "/settings/providers",
     searchTerms: [
       msg("ChatGPT account"),
@@ -1642,6 +1687,9 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/labs": null,
   "/settings/about": null,
   "/settings/archived": "project-defaults",
+  "/settings/personalization": null,
+  "/settings/data-controls": null,
+  "/settings/usage": null,
 };
 
 const RENAMED_SETTINGS_PATHS: ReadonlyMap<string, SettingsPath> = new Map([
@@ -1766,6 +1814,8 @@ export function filterAvailableSettingsSearchItems(
   const items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
   return items.filter(
     (item) =>
+      VISIBLE_SETTINGS_PATHS.has(item.to) &&
+      !HIDDEN_SETTING_IDS.has(item.id) &&
       (!item.cloudOnly || availability.hasCloudPublicConfig) &&
       (!item.environmentOnly || availability.hasEnvironment) &&
       (!item.providerSettingsOnly || availability.hasProviderSettingsEnvironment) &&
@@ -1855,7 +1905,7 @@ const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set([
   "terminal-font",
 ]);
 
-export function isAdvancedTypographyTarget(targetId: string): boolean {
+function isAdvancedTypographyTarget(targetId: string): boolean {
   return ADVANCED_TYPOGRAPHY_TARGET_IDS.has(targetId);
 }
 

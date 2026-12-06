@@ -170,13 +170,28 @@ export function isThreadTriageAction(action: string): boolean {
   );
 }
 
+const CODING_ONLY_THREAD_ACTIONS: ReadonlySet<string> = new Set([
+  "move-workspace",
+  "settle",
+  "unsettle",
+  "snooze",
+  "unsnooze",
+  "filter-by-project",
+  "turn-into-project",
+  "auto-settle",
+  "project-settings",
+  "new-thread-on-branch",
+  "share-guest",
+  "continue-elsewhere",
+]);
+
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
-  const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+  const allItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
-      ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
+      ? [{ id: "find" as const, label: resolve(msg("Find in chat")), icon: "text-search" }]
       : []),
     ...(state.branch
       ? [
@@ -190,8 +205,8 @@ export function buildThreadActionMenuItems(
     ...(state.supports.pinning
       ? [
           state.isPinned
-            ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
-            : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+            ? { id: "unpin" as const, label: resolve(msg("Unpin chat")), icon: "pin-off" }
+            : { id: "pin" as const, label: resolve(msg("Pin chat")), icon: "pin" },
         ]
       : []),
     ...(state.supports.settlement
@@ -231,7 +246,7 @@ export function buildThreadActionMenuItems(
       : []),
     {
       id: "rename",
-      label: resolve(msg("Rename thread")),
+      label: resolve(msg("Rename")),
       icon: "pencil",
       disabled: state.canRename === false,
       separatorBefore: true,
@@ -339,16 +354,16 @@ export function buildThreadActionMenuItems(
           : []),
         {
           id: "copy-thread",
-          label: resolve(msg({ context: "copy the thread contents" })`Thread`),
+          label: resolve(msg({ context: "copy the thread contents" })`Chat text`),
           icon: "message-square",
         },
-        { id: "copy-thread-id", label: resolve(msg("Thread ID")), icon: "hash" },
+        { id: "copy-thread-id", label: resolve(msg("Chat ID")), icon: "hash" },
       ],
     },
     { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
     {
       id: "archive",
-      label: resolve(msg("Archive thread")),
+      label: resolve(msg("Archive")),
       icon: "archive",
       disabled: state.isRunning,
       separatorBefore: true,
@@ -360,6 +375,19 @@ export function buildThreadActionMenuItems(
       icon: "trash",
     },
   ];
+  // Local Chat is a personal chat app: repository, triage and multi-machine actions stay out of its menus.
+  const items = allItems
+    .filter((item) => !CODING_ONLY_THREAD_ACTIONS.has(item.id))
+    .map((item) =>
+      item.id === "copy" && item.children
+        ? {
+            ...item,
+            children: item.children.filter(
+              (child) => child.id !== "copy-path" && child.id !== "copy-branch",
+            ),
+          }
+        : item,
+    );
   return state.canOperate
     ? items
     : items.map((item) =>

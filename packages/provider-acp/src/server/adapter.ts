@@ -1,4 +1,8 @@
-import { localChatDesktop } from "@t3tools/provider-core/server/localChatMode";
+import {
+  localChatDesktop,
+  localChatSmoke,
+  localChatVault,
+} from "@t3tools/provider-core/server/localChatMode";
 // @effect-diagnostics nodeBuiltinImport:off
 
 import {
@@ -1257,6 +1261,28 @@ function acpUserMcpServers(
   );
 }
 
+const LOCAL_CHAT_MCP_SERVER = "localchat";
+
+/**
+ * Whether a permission request is for one of LocalChat's own tools, the only thing a local
+ * conversation may run. Agents name an MCP call differently, so every place the server and tool
+ * name are known to appear is read; every LocalChat tool is named `lc_*` or `lcx_*`.
+ */
+export function isLocalChatToolPermission(
+  request: EffectAcpSchema.RequestPermissionRequest,
+): boolean {
+  const input = request.toolCall.rawInput;
+  const record =
+    typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const server = text(record.server_name) || text(record.serverName) || text(record.server);
+  const tool = text(record.tool_name) || text(record.toolName) || text(record.tool);
+  if (server !== "") return server === LOCAL_CHAT_MCP_SERVER && /^lcx?_\w+$/.test(tool);
+  return [request.toolCall.title, tool].some((name) =>
+    /^(?:mcp_{1,2})?localchat(?:_{1,2}|[/.:])lcx?_\w+/.test(text(name).trim()),
+  );
+}
+
 export function acpMcpContext(
   session: McpProviderSession.McpProviderSessionConfig | undefined,
   self: SelfInvocation,
@@ -1267,6 +1293,40 @@ export function acpMcpContext(
 ): AcpMcpContext {
   if (session === undefined) {
     return { servers: [], acpServers: [], httpServers: [] };
+  }
+  if (localChatDesktop) {
+    // LocalChat's own tool server and nothing else: no user servers, no deferred listing, and
+    // no credential in the agent's environment.
+    if (session.audience !== "lc" || localChatVault)
+      return { servers: [], acpServers: [], httpServers: [] };
+    return {
+      servers: [
+        {
+          name: LOCAL_CHAT_MCP_SERVER,
+          command: self.command,
+          args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
+          env: [
+            { name: "ELECTRON_RUN_AS_NODE", value: "1" },
+            { name: "T3_ACP_MCP_ENDPOINT", value: session.endpoint },
+            { name: "T3_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
+          ],
+        },
+      ],
+      acpServers: [{ type: "acp", name: LOCAL_CHAT_MCP_SERVER, serverId: LOCAL_CHAT_MCP_SERVER }],
+      httpServers:
+        mcpOverHttp === true
+          ? [
+              {
+                type: "http",
+                name: LOCAL_CHAT_MCP_SERVER,
+                url: session.endpoint,
+                headers: [{ name: "Authorization", value: session.authorizationHeader }],
+              },
+            ]
+          : [],
+      endpoint: session.endpoint,
+      authorization: session.authorizationHeader,
+    };
   }
   const exposure = mcpToolExposureMode(deferMcpTools);
   const bridgeToolExposure = exposure === "deferred-proxy" ? exposure : undefined;
@@ -3744,9 +3804,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             ...(input.runtimePolicy.workspace === undefined
               ? {}
               : { extraRoots: input.runtimePolicy.workspace.extraRoots }),
-            mcpServers: localChatDesktop ? [] : mcpContext.servers,
-            acpMcpServers: localChatDesktop ? [] : mcpContext.acpServers,
-            httpMcpServers: localChatDesktop ? [] : mcpContext.httpServers,
+            mcpServers: mcpContext.servers,
+            acpMcpServers: mcpContext.acpServers,
+            httpMcpServers: mcpContext.httpServers,
             ...(mcpContext.processEnvironment === undefined
               ? {}
               : { processEnvironment: mcpContext.processEnvironment }),
@@ -9188,8 +9248,17 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 request: EffectAcpSchema.RequestPermissionRequest,
               ) =>
                 localChatDesktop
-                  ? ("deny" as const)
+                  ? isLocalChatToolPermission(request)
+                    ? ("allow" as const)
+                    : ("deny" as const)
                   : (flavor.permissionDisposition ?? acpPermissionDisposition)(policy, request);
+              // The release smoke test records how each agent names a tool call.
+              if (localChatDesktop && localChatSmoke)
+                yield* Effect.logInfo("localchat.acp-permission-request", {
+                  toolCall: params.toolCall,
+                  options: params.options,
+                  allowed: isLocalChatToolPermission(params),
+                });
               // Kiro leaves the kind off the permission request for a `tool_call` it already
               // sent, so policy takes it and the call's changed paths from that tool. Tool ids
               // are only unique within a session and these are the root session's tools, so

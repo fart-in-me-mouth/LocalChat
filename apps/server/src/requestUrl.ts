@@ -6,9 +6,15 @@ import { HttpServerRequest } from "effect/http";
  * stopped reading it, but TLS-terminating proxies in front of the server
  * (Tailscale Serve, tunnels) rely on it for OAuth, DPoP and pairing URLs.
  */
-export const requestUrl = (request: HttpServerRequest.HttpServerRequest): Option.Option<URL> =>
-  HttpServerRequest.toURL(
-    request.headers["x-forwarded-proto"] === "https" && request.protocol !== "https"
+export const requestUrl = (request: HttpServerRequest.HttpServerRequest): Option.Option<URL> => {
+  const forwardedProto = request.headers["x-forwarded-proto"];
+  const firstForwardedProto =
+    typeof forwardedProto === "string"
+      ? forwardedProto.split(",")[0]?.trim().toLowerCase()
+      : undefined;
+  return HttpServerRequest.toURL(
+    firstForwardedProto === "https" && request.protocol !== "https"
       ? request.modify({ protocol: "https" })
       : request,
   );
+};

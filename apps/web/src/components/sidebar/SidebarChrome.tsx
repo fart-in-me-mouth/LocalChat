@@ -2,14 +2,17 @@ import {
   CalendarClockIcon,
   LayoutGridIcon,
   LibraryBigIcon,
+  LockIcon,
   PanelLeftCloseIcon,
   PlugIcon,
   SearchIcon,
   SquarePenIcon,
 } from "lucide-react";
 import { useGT } from "gt-react";
-import { memo, type ComponentProps } from "react";
+import { memo, useEffect, useState, type ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
+import { fetchLocalChatAuthStatus, logoutLocalChat } from "../../localchat/auth/api";
+import { useLocalChatEvents } from "../../localchat/events";
 
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
@@ -231,6 +234,27 @@ export const SidebarPrimaryActions = memo(function SidebarPrimaryActions() {
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   const gt = useGT();
+  const [passwordEnabled, setPasswordEnabled] = useState(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reflects whether the quick-lock button should be shown.
+  useEffect(() => {
+    let active = true;
+    void fetchLocalChatAuthStatus().then((status) => {
+      if (active && status !== null) {
+        setPasswordEnabled(status.passwordEnabled);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useLocalChatEvents("auth", () => {
+    void fetchLocalChatAuthStatus().then((status) => {
+      if (status !== null) setPasswordEnabled(status.passwordEnabled);
+    });
+  });
+
   return (
     <SidebarFooter>
       <div className="flex flex-col gap-1">
@@ -238,15 +262,40 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
           <SidebarUpdateArchitectureWarning />
         ) : null}
         <SidebarThreadUndoNotice />
-        <Link className={cn(ROW_CLASS_NAME, "h-9")} style={ROW_STYLE} to="/settings">
-          <span
-            aria-hidden
-            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
+        <div className="flex items-center gap-1">
+          <Link
+            className={cn(ROW_CLASS_NAME, "h-9 min-w-0 flex-1")}
+            style={ROW_STYLE}
+            to="/settings"
           >
-            {"L"}
-          </span>
-          {gt`Settings`}
-        </Link>
+            <span
+              aria-hidden
+              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
+            >
+              {"L"}
+            </span>
+            {gt`Settings`}
+          </Link>
+          {passwordEnabled ? (
+            <SharedTooltipTrigger
+              label={gt`Lock and sign out`}
+              render={
+                <button
+                  type="button"
+                  aria-label={gt`Lock and sign out`}
+                  className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  onClick={() => {
+                    void logoutLocalChat().then(() => {
+                      window.location.replace("/pair");
+                    });
+                  }}
+                />
+              }
+            >
+              <LockIcon aria-hidden className="size-4" />
+            </SharedTooltipTrigger>
+          ) : null}
+        </div>
       </div>
     </SidebarFooter>
   );

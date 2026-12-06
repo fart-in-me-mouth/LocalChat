@@ -2,7 +2,14 @@ import { Alert, AlertDescription } from "../ui/alert";
 import type { AuthSessionState } from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { EyeIcon, EyeOffIcon, LockIcon } from "lucide-react";
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
+
+import {
+  fetchLocalChatAuthStatus,
+  loginWithLocalChatPassword,
+  type LocalChatAuthStatus,
+} from "../../localchat/auth/api";
 
 import { connectPairing } from "../../connection/onboarding";
 import {
@@ -46,6 +53,45 @@ export function PairingRouteSurface({
   const [errorMessage, setErrorMessage] = useState(initialErrorMessage ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const autoSubmitAttemptedRef = useRef(false);
+  const [passwordStatus, setPasswordStatus] = useState<LocalChatAuthStatus | null>(null);
+  const [statusLoaded, setStatusLoaded] = useState(autoPairToken !== null);
+  const [showTokenFallback, setShowTokenFallback] = useState(false);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(true);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Checks whether Local Chat password unlock is enabled before rendering the lock screen.
+  useEffect(() => {
+    if (autoPairToken !== null) return;
+    let active = true;
+    void fetchLocalChatAuthStatus().then((status) => {
+      if (!active) return;
+      setPasswordStatus(status);
+      setStatusLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [autoPairToken]);
+
+  const handlePasswordSubmit = async (event?: React.SubmitEvent<HTMLFormElement>) => {
+    event?.preventDefault();
+    if (passwordInput.length === 0) {
+      setErrorMessage(gt`Enter your password to continue.`);
+      return;
+    }
+    setIsSubmitting(true);
+    setErrorMessage("");
+    const result = await loginWithLocalChatPassword(passwordInput, rememberDevice);
+    setIsSubmitting(false);
+    if (!result.ok) {
+      setErrorMessage(result.error);
+      return;
+    }
+    startTransition(() => {
+      onAuthenticated();
+    });
+  };
 
   const submitCredential = async (nextCredential: string) => {
     setIsSubmitting(true);
@@ -87,6 +133,99 @@ export function PairingRouteSurface({
     stripPairingTokenFromUrl();
     autoSubmit(autoPairToken);
   }, [autoPairToken]);
+
+  if (!statusLoaded && !autoPairToken) {
+    return (
+      <StandalonePage>
+        <StandalonePageHeader title={gt`Local Chat`} description={gt`Checking sign-in status…`} />
+      </StandalonePage>
+    );
+  }
+
+  if (passwordStatus?.passwordEnabled && !showTokenFallback && !autoPairToken) {
+    return (
+      <StandalonePage>
+        <div className="flex items-center gap-2.5 text-muted-foreground">
+          <span className="flex size-8 items-center justify-center rounded-lg border border-border/80 bg-muted/40 text-foreground">
+            <LockIcon className="size-4" />
+          </span>
+          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
+          <span className="text-base font-semibold tracking-tight text-foreground">Local Chat</span>
+        </div>
+        <h1 className="mt-5 text-xl leading-tight font-semibold">{gt`Unlock Local Chat`}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {gt`Enter your password to access your chats and tools on this device.`}
+        </p>
+
+        <form className="mt-6 space-y-4" onSubmit={(event) => void handlePasswordSubmit(event)}>
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="localchat-password">
+              <T>Password</T>
+            </label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="localchat-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                autoFocus
+                disabled={isSubmitting}
+                nativeInput
+                onChange={(event) => setPasswordInput(event.currentTarget.value)}
+                placeholder={gt`Enter password`}
+                value={passwordInput}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={showPassword ? gt`Hide password` : gt`Show password`}
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+              </Button>
+            </div>
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-2.5 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={rememberDevice}
+              onChange={(event) => setRememberDevice(event.currentTarget.checked)}
+              className="mt-0.5 size-3.5 rounded border-border accent-primary"
+            />
+            <span>
+              <span className="font-medium text-foreground">{gt`Keep me signed in on this device`}</span>
+              <span className="block text-muted-foreground">
+                {gt`Caches a secure HttpOnly cookie in this browser so you won’t have to type the password every visit.`}
+              </span>
+            </span>
+          </label>
+
+          {errorMessage ? (
+            <Alert variant="error">
+              <AlertDescription>{errorMessage}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <Button disabled={isSubmitting} size="sm" type="submit">
+              {isSubmitting ? gt`Unlocking…` : gt`Unlock`}
+            </Button>
+            <button
+              type="button"
+              className="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              onClick={() => {
+                setErrorMessage("");
+                setShowTokenFallback(true);
+              }}
+            >
+              {gt`Use a pairing token instead`}
+            </button>
+          </div>
+        </form>
+      </StandalonePage>
+    );
+  }
 
   return (
     <StandalonePage>

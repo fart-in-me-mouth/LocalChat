@@ -88,6 +88,7 @@ import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { PullRequestLinksOpenInAppSetting } from "./IntegrationsSettings";
 import { StorageCleanupSections } from "./StorageSettings";
+import { RemoteAccessSettings } from "../../localchat/auth/RemoteAccessSettings";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
@@ -543,6 +544,8 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      <RemoteAccessSettings />
 
       <SettingsSection id="notifications" title={gt`Notifications`}>
         <NotificationSettings />

@@ -72,24 +72,70 @@ function masterKey() {
   return key;
 }
 
+function hasPasswordRemoteEnabled(profileDir) {
+  if (vaultRoot) return false;
+  try {
+    const file = path.join(profileDir, "userdata", "localchat-access.json");
+    if (!fs.existsSync(file)) return false;
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    return (
+      typeof parsed?.passwordHash === "string" &&
+      parsed.passwordHash.startsWith("scrypt$") &&
+      parsed.remoteEnabled === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+function wantsRemoteBind(profileDir) {
+  if (!hasPasswordRemoteEnabled(profileDir)) return false;
+  if (process.env.LOCALCHAT_BIND_HOST === "0.0.0.0") return true;
+  try {
+    const file = path.join(profileDir, "remote-bind.json");
+    if (!fs.existsSync(file)) return false;
+    return JSON.parse(fs.readFileSync(file, "utf8"))?.bindAllInterfaces === true;
+  } catch {
+    return false;
+  }
+}
+
+function probePort(desiredPort, bindHost) {
+  return new Promise((ok, fail) => {
+    const s = net.createServer();
+    s.on("error", fail).listen(desiredPort, bindHost, () => {
+      const p = s.address().port;
+      s.close(() => ok(p));
+    });
+  });
+}
+
 async function start() {
   const work = path.join(profile, "work");
   fs.mkdirSync(work, { recursive: true, mode: 0o700 });
   const bundled = path.join(process.resourcesPath, "server", "apps/server/dist/bin.mjs");
   const entry = fs.existsSync(bundled) ? bundled : path.join(__dirname, "../server/dist/bin.mjs");
   if (!fs.existsSync(entry)) throw Error("Build the local server first (see README).");
-  const port = await new Promise((ok, fail) => {
-    const s = net.createServer();
-    const portFile = path.join(profile, "desktop-port");
-    const saved = fs.existsSync(portFile) ? Number(fs.readFileSync(portFile, "utf8")) : 0;
-    s.on("error", fail).listen(saved, "127.0.0.1", () => {
-      const p = s.address().port;
-      s.close(() => {
-        fs.writeFileSync(portFile, String(p));
-        ok(p);
-      });
-    });
-  });
+  const listenHost = wantsRemoteBind(profile) ? "0.0.0.0" : "127.0.0.1";
+  const portFile = path.join(profile, "desktop-port");
+  const envPortRaw = Number(process.env.LOCALCHAT_PORT || 0);
+  const envPort =
+    Number.isInteger(envPortRaw) && envPortRaw >= 1024 && envPortRaw <= 65535 ? envPortRaw : 0;
+  const savedRaw = fs.existsSync(portFile) ? Number(fs.readFileSync(portFile, "utf8").trim()) : 0;
+  const savedPort =
+    Number.isInteger(savedRaw) && savedRaw >= 1024 && savedRaw <= 65535 ? savedRaw : 0;
+  const desiredPort = envPort || savedPort || 0;
+  let port;
+  try {
+    port = await probePort(desiredPort, listenHost);
+  } catch (err) {
+    if (desiredPort !== 0 && envPort === 0 && err?.code === "EADDRINUSE") {
+      port = await probePort(0, listenHost);
+    } else {
+      throw err;
+    }
+  }
+  fs.writeFileSync(portFile, String(port));
   const origin = "http://127.0.0.1:" + port;
   const key = () => randomBytes(32).toString("hex");
   const token = key(),
@@ -143,7 +189,7 @@ async function start() {
     JSON.stringify({
       mode: "desktop",
       noBrowser: true,
-      host: "127.0.0.1",
+      host: listenHost,
       port,
       t3Home: profile,
       desktopBootstrapToken: token,

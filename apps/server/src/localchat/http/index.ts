@@ -1,5 +1,6 @@
 import * as Layer from "effect/Layer";
 
+import { authHttpLayer } from "../auth/http.ts";
 import * as Artifacts from "./artifacts.ts";
 import { deepResearchHttpLayer } from "../research/deepResearch.ts";
 import { globalSearchHttpLayer } from "../search/globalSearch.ts";
@@ -12,6 +13,7 @@ import * as Variants from "./variants.ts";
 
 /** Every LocalChat API route except the library's, which predates this layout. */
 export const layer = Layer.mergeAll(
+  authHttpLayer,
   Core.layer,
   Sources.layer,
   Artifacts.layer,

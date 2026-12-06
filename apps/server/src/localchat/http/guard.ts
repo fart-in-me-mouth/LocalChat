@@ -2,6 +2,7 @@ import { AuthSettingsWriteScope } from "@t3tools/contracts";
 import { localChatDesktop, localChatVault } from "@t3tools/provider-core/server/localChatMode";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   HttpIncomingMessage,
@@ -10,7 +11,9 @@ import {
   HttpServerResponse,
 } from "effect/http";
 
+import * as ServerConfig from "../../config.ts";
 import { authenticateRawRouteWithScope } from "../../http.ts";
+import { isAllowedLocalChatHostAndOrigin, isRemoteAccessActive } from "../auth/passwordAuth.ts";
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const refused = HttpServerResponse.empty({ status: 403, headers: { "cache-control": "no-store" } });
@@ -25,13 +28,13 @@ export interface LocalChatRouteOptions {
    * must authorize the request itself, by a single-use secret it issued.
    */
   readonly unauthenticated?: true;
+  /** Keep strictly on 127.0.0.1:<port> even when password-protected remote access is enabled. */
+  readonly loopbackOnly?: true;
 }
 
 /**
- * Every LocalChat API route goes through this. It answers only in LocalChat mode, only on the
- * loopback listener, only to this app's own page (`X-Local-Chat` forces a CORS preflight a
- * foreign page cannot pass, and `Origin` must match when the browser sends it), and only to the
- * signed-in owner. Responses are never cached.
+ * Guards every LocalChat API route: enforces LocalChat mode, same-origin + `X-Local-Chat`,
+ * session auth, and loopback-only access unless password-protected remote access is active.
  */
 export const localChatRoute = <E, R>(
   method: "GET" | "POST" | "PUT" | "DELETE",
@@ -44,22 +47,22 @@ export const localChatRoute = <E, R>(
     path,
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const host = request.headers.host;
+      const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+      const allowRemote =
+        options.loopbackOnly !== true &&
+        isRemoteAccessActive(Option.getOrUndefined(serverConfig)?.stateDir);
       if (
         !localChatDesktop ||
         (options.vault === "refuse" && localChatVault) ||
-        host === undefined ||
-        !/^127\.0\.0\.1:\d+$/.test(host)
+        !isAllowedLocalChatHostAndOrigin(request, {
+          method,
+          allowRemote,
+          ...(options.unauthenticated === true ? { unauthenticated: true } : {}),
+          ...(options.loopbackOnly === true ? { loopbackOnly: true } : {}),
+        })
       )
         return refused;
       if (options.unauthenticated !== true) {
-        const origin = request.headers.origin;
-        // Browsers omit Origin on a same-origin GET, and send it on everything else.
-        if (
-          request.headers["x-local-chat"] === undefined ||
-          (origin === undefined ? method !== "GET" : origin !== `http://${host}`)
-        )
-          return refused;
         yield* authenticateRawRouteWithScope(AuthSettingsWriteScope);
       }
       return HttpServerResponse.setHeader(

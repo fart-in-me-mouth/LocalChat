@@ -19,6 +19,10 @@ import {
   inspectReference,
 } from "./persistence/LocalChatLibrary.ts";
 import * as LocalChatEvents from "./localchat/LocalChatEvents.ts";
+import {
+  isAllowedLocalChatHostAndOrigin,
+  isRemoteAccessActive,
+} from "./localchat/auth/passwordAuth.ts";
 import * as Mime from "effect/http/Mime";
 import {
   CommandId,
@@ -451,6 +455,7 @@ export const authenticateRawRouteWithScope =
     if (!session.scopes.includes(scope)) {
       return yield* failEnvironmentScopeRequired(scope);
     }
+    return session;
   });
 
 export const layerServerEnvironmentHttpApi = HttpApiBuilder.group(
@@ -937,12 +942,15 @@ export const localChatLibraryRoute = Layer.unwrap(
       "/api/localchat/library",
       Effect.gen(function* () {
         const req = yield* HttpServerRequest.HttpServerRequest;
+        const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+        const allowRemote = isRemoteAccessActive(Option.getOrUndefined(serverConfig)?.stateDir);
         if (
           !localChatDesktop ||
-          req.headers["x-local-chat"] !== "library" ||
-          !req.headers.host ||
-          req.headers.origin !== "http://" + req.headers.host ||
-          !/^127\.0\.0\.1:\d+$/.test(req.headers.host)
+          !isAllowedLocalChatHostAndOrigin(req, {
+            method: "POST",
+            allowRemote,
+            requiredHeaderValue: "library",
+          })
         )
           return HttpServerResponse.empty({ status: 403 });
         yield* authenticateRawRouteWithScope(AuthSettingsWriteScope);

@@ -300,7 +300,7 @@ const callbackRoute = localChatRoute(
       ok: true,
     });
   }),
-  { unauthenticated: true, vault: "refuse" },
+  { unauthenticated: true, vault: "refuse", loopbackOnly: true },
 );
 
 const DisconnectBody = Schema.Struct({

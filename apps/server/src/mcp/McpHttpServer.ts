@@ -122,6 +122,7 @@ import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { LOCAL_CHAT_MCP_HTTP_PATH, MCP_HTTP_PATH } from "../httpCors.ts";
+import { isLoopbackRequestHost } from "../localchat/auth/passwordAuth.ts";
 import { localChatDesktop, localChatVault } from "@t3tools/provider-core/server/localChatMode";
 import { requestUrl } from "../requestUrl.ts";
 import { routineSpan } from "@t3tools/shared/observability";
@@ -1651,7 +1652,8 @@ const layerLocalChatAuthMiddleware = HttpRouter.middleware<{
     return Effect.fnUntraced(function* (httpEffect) {
       const request = yield* HttpServerRequest.HttpServerRequest;
       // An encrypted workspace has no tools at all, whatever credential a provider was handed.
-      if (request.headers.origin !== undefined || localChatVault)
+      // Only local provider CLIs running on this machine may reach /mcp/lc, never a remote host.
+      if (request.headers.origin !== undefined || localChatVault || !isLoopbackRequestHost(request))
         return HttpServerResponse.empty({ status: 403 });
       const token = parseBearerToken(request) ?? "";
       const scope = yield* registry.resolve(token);
